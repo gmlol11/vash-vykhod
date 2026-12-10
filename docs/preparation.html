@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Перед визитом · Ваш выход</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="preparation.css">
+  <script defer src="prep-content.js"></script>
+  <script defer src="auto-prep.js"></script>
+  <script defer src="program-logic.js"></script>
+  <script defer src="preparation.js"></script>
+</head>
+<body>
+  <div class="shell prep-shell">
+    <header class="masthead">
+      <a class="wordmark" href="index.html">Ваш выход<span aria-hidden="true">.</span></a>
+      <a class="prep-back" href="index.html">К подбору спектаклей</a>
+    </header>
+    <main>
+      <div class="prep-nav">
+        <label for="production">Подготовка к визиту</label>
+        <select id="production"></select>
+      </div>
+      <article aria-labelledby="prep-title">
+        <div class="prep-cover">
+          <div class="prep-intro">
+            <p class="eyebrow" id="venue"></p>
+            <p class="draft-marker" id="draft-indicator" hidden>Черновик модели</p>
+            <h1 id="prep-title"></h1>
+            <p class="prep-synopsis" id="synopsis"></p>
+            <p class="prep-dates" id="show-dates"></p>
+            <a class="prep-link" id="ticketland" rel="noopener noreferrer" target="_blank">Афиша и показы на Ticketland ↗</a>
+          </div>
+          <figure class="prep-photo" id="photo"></figure>
+        </div>
+        <div class="prep-reading">
+          <h2 id="reading-title">Перед поднятием занавеса</h2>
+          <div class="prep-copy" id="paragraphs"></div>
+        </div>
+        <details class="prep-sources" id="source-panel">
+          <summary>Источники к постановке</summary>
+          <ul id="sources"></ul>
+        </details>
+      </article>
+      <details class="prep-editor">
+        <summary>Предпросмотр черновика модели</summary>
+        <label for="draft">Открыть файл редакторского черновика (.json)</label>
+        <input id="draft" type="file" accept=".json,application/json">
+        <p id="draft-status" role="status"></p>
+        <button id="restore" class="quiet" type="button" hidden>Вернуть редакционную версию</button>
+      </details>
+    </main>
+  </div>
+</body>
+</html>

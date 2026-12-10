@@ -1,0 +1,163 @@
+(() => {
+  const cards = window.prepContent;
+  const query = new URLSearchParams(location.search);
+  const origin = query.get('from');
+  const back = document.querySelector('.prep-back');
+  if (origin === 'program') {
+    back.href = 'index.html#program';
+    back.textContent = 'В мою программу';
+  }
+  const byId = id => document.getElementById(id);
+  const select = byId('production');
+  const fileInput = byId('draft');
+  const status = byId('draft-status');
+  const moscowDate = new Intl.DateTimeFormat('ru-RU', {
+    day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow'
+  });
+  let draft = null;
+  let selected = null;
+
+  function element(tag, text) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function sourceLink(source) {
+    const link = element('a', source.title);
+    link.href = source.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
+  }
+
+  function shortExcerpt(fact) {
+    const words = fact.split(/\s+/u);
+    if (words.length <= 20) return fact;
+    const prefix = words.slice(0, 20).join(' ');
+    const clause = prefix.match(/^(.{45,}?)\s+[—–]\s/u);
+    return (clause ? clause[1] : prefix).replace(/[,;:–—]+$/u, '') + '…';
+  }
+
+  function drawText() {
+    const text = draft?.id === selected.id ? draft : selected;
+    const generated = text === draft || selected.autoStatus === 'draft';
+    const pending = selected.autoStatus && !generated;
+    const marker = byId('draft-indicator');
+    marker.hidden = !generated && !pending;
+    marker.textContent = generated ? 'Черновик модели' : 'Материалы собраны автоматически';
+    byId('synopsis').textContent = text.synopsis;
+    byId('synopsis').hidden = !text.synopsis;
+    byId('reading-title').textContent = pending ? 'Материалы к спектаклю' : 'Перед поднятием занавеса';
+    const copy = byId('paragraphs');
+    copy.replaceChildren();
+    if (pending) {
+      copy.append(element('p', selected.autoStatus === 'needs_sources'
+        ? 'Для подготовки не хватило сведений. ' + (selected.autoReason || '')
+        : 'Подготовка ещё не написана. Пока можно прочитать, что о постановке рассказывает сам театр.'));
+    } else {
+      for (const [index, paragraph] of text.paragraphs.entries()) {
+        copy.append(element('p', paragraph));
+        if (!generated) continue;
+        const refs = text.evidence?.[index + 1];
+        if (!Array.isArray(refs)) continue;
+        const links = element('div');
+        links.className = 'prep-evidence';
+        for (const [i, source] of selected.sources.entries()) {
+          if (source.facts.some((_, j) => refs.includes('s' + (i + 1) + 'f' + (j + 1)))) {
+            links.append(sourceLink(source));
+          }
+        }
+        if (links.childElementCount) copy.append(links);
+      }
+    }
+    byId('source-panel').open = Boolean(pending);
+    byId('restore').hidden = text !== draft;
+    byId('restore').textContent = selected.autoStatus ? 'Закрыть загруженный черновик' : 'Вернуть редакционную версию';
+  }
+
+  function displayCard() {
+    selected = cards.find(card => card.id === location.hash.slice(1)) || cards[0];
+    select.value = selected.id;
+    document.title = selected.title + ' · ' + selected.venue + ' · Ваш выход';
+    byId('prep-title').textContent = selected.title;
+    byId('venue').textContent = selected.venue;
+    byId('ticketland').href = selected.ticketland.ticketlandUrl;
+    const dates = window.programLogic.futureShows([selected], 0);
+    const visitId = query.get('show');
+    let caption;
+    if (origin === 'program' && visitId?.startsWith(selected.id + '@')) {
+      const visit = dates.find(show => show.id === visitId);
+      caption = visit ? 'Ваш показ · ' + moscowDate.format(visit.start) + ' мск' : 'Дата вашего показа изменилась в афише.';
+    } else {
+      caption = dates.filter(show => show.start > Date.now()).slice(0, 2)
+        .map(show => moscowDate.format(show.start)).join(' · ');
+    }
+    byId('show-dates').textContent = caption;
+    byId('show-dates').hidden = !caption;
+    status.textContent = '';
+    fileInput.value = '';
+    const frame = byId('photo');
+    const image = element('img');
+    image.alt = 'Афиша постановки «' + selected.title + '» · ' + selected.venue;
+    image.referrerPolicy = 'no-referrer';
+    frame.replaceChildren(image);
+    image.addEventListener('error', () => {
+      if (frame.contains(image)) frame.replaceChildren(element('figcaption', 'Афиша доступна на странице Ticketland'));
+    }, { once: true });
+    image.src = selected.ticketland.imageUrl;
+    byId('sources').replaceChildren(...selected.sources.map((source, i) => {
+      const item = element('li');
+      item.append(sourceLink(source));
+      if (selected.autoStatus === 'sources_only' || selected.autoStatus === 'needs_sources') {
+        const refs = Object.values(selected.interestEvidence || {});
+        const detail = source.facts.find((_, j) => refs.includes('s' + (i + 1) + 'f' + (j + 1)));
+        if (detail) {
+          const quote = element('blockquote', shortExcerpt(detail));
+          quote.cite = source.url;
+          item.append(element('small', 'Выдержка из материала театра'), quote);
+        } else {
+          const credit = source.facts.find(fact => /^(?:постановка|режисс[её]р)\s*[-–—:]/iu.test(fact) && fact.length <= 110);
+          if (credit) item.append(element('p', credit));
+        }
+      }
+      return item;
+    }));
+    drawText();
+  }
+
+  for (const card of cards) select.add(new Option(card.title + ' — ' + card.venue, card.id));
+  select.addEventListener('change', () => { location.hash = select.value; });
+  window.addEventListener('hashchange', displayCard);
+  byId('restore').addEventListener('click', () => {
+    draft = null;
+    fileInput.value = '';
+    drawText();
+    status.textContent = selected.autoStatus ? 'Загруженный черновик закрыт.' : 'Показана редакционная версия.';
+  });
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    const target = selected;
+    if (!file) return;
+    try {
+      if (file.size > 200000) throw Error('Слишком большой файл для одного черновика.');
+      const data = JSON.parse(await file.text());
+      if (target !== selected || file !== fileInput.files[0]) return;
+      if (data?.id !== selected.id) throw Error('Выберите постановку, для которой создан этот черновик.');
+      if (data.status === 'needs_sources') throw Error('Модели нужны дополнительные сведения. ' + (typeof data.reason === 'string' ? data.reason : ''));
+      const isText = value => typeof value === 'string' && value.trim().length > 0;
+      if (data.status !== 'draft' || !isText(data.synopsis) || !Array.isArray(data.paragraphs) ||
+          data.paragraphs.length !== 2 || !data.paragraphs.every(isText)) {
+        throw Error('Нужен JSON-черновик генератора с синопсисом и двумя абзацами.');
+      }
+      draft = data;
+      drawText();
+      status.textContent = 'Черновик открыт для сравнения. Файл читает только этот браузер.';
+    } catch (error) {
+      if (target === selected && file === fileInput.files[0]) {
+        status.textContent = error instanceof SyntaxError ? 'Файл не удалось прочитать как JSON.' : error.message;
+      }
+    }
+  });
+  displayCard();
+})();

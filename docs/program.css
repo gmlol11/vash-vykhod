@@ -1,0 +1,56 @@
+.playbill { max-width: 1220px; }
+.playbill .wordmark { text-decoration: none; }
+.playbill nav { display: flex; align-items: center; gap: clamp(.85rem, 3.5vw, 2.8rem); }
+.playbill nav a { padding-block: .6rem; color: var(--muted); font-size: .95rem; text-decoration: none; }
+.playbill nav a[aria-current] { color: var(--wine-deep); text-decoration: underline; text-underline-offset: .52em; }
+#nav-count { padding: .08em .48em; margin-left: .1em; background: var(--rose); border-radius: 1em; color: var(--wine); font-variant-numeric: tabular-nums; }
+.bill-intro { display: grid; grid-template-columns: minmax(0, 1fr) 32%; margin: 1.75rem 0 1.5rem; border-block: 1px solid var(--line); background: var(--panel); }
+.bill-heading { padding: clamp(24px, 3.4vw, 46px); align-self: center; }
+.bill-heading .eyebrow { margin-bottom: .6rem; }
+.bill-heading h1, .program-heading h1 { font-size: clamp(2.9rem, 6.2vw, 5.3rem); margin: 0; }
+.bill-heading h1 + p, .program-heading h1 + p { max-width: 56ch; margin-top: 1rem; color: var(--muted); font-size: 1rem; }
+.bill-heading > a { display: inline-block; margin-top: .8rem; color: var(--wine); text-underline-offset: .2em; }
+.profile-form { max-width: 820px; margin: 0 0 2.8rem; }
+.profile-hint { margin: .35rem 0 0; color: var(--muted); font-size: .9rem; }
+.match-note { margin: 0 0 1rem; padding-left: .75rem; border-left: 2px solid var(--wine); color: var(--wine-deep); font-size: .92rem; }
+.bill-art { min-height: 192px; overflow: hidden; position: relative; }
+.bill-art img { position: absolute; inset: 0; height: 100%; object-fit: cover; object-position: 50% 40%; }
+.filter-bar { display: flex; gap: 1rem 1.25rem; align-items: end; flex-wrap: wrap; margin: 1.5rem 0; }
+.filter-bar label, .show-chooser { display: grid; gap: .3rem; font-size: .82rem; font-weight: 600; color: var(--muted); }
+.playbill select { margin: 0; min-height: 42px; max-width: 100%; font-size: .94rem; font-weight: 400; }
+.result-count { margin-left: auto; font-size: .9rem; color: var(--muted); align-self: end; padding-bottom: .65rem; }
+.bill-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1.4rem; }
+.bill-card { min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); overflow: hidden; }
+.bill-photo { margin: 0; background: var(--rose); }
+.bill-photo img { width: 100%; aspect-ratio: 2.5; object-fit: cover; }
+.bill-content { flex: 1; display: flex; flex-direction: column; padding: clamp(18px,2.4vw,28px); }
+.bill-venue, .saved-meta { color: var(--muted); font-size: .86rem; }
+.bill-content h2, .saved-item h2 { font-size: clamp(1.7rem,2.9vw,2.25rem); color: var(--wine-deep); line-height: 1.14; margin: .4rem 0 .65rem; }
+.bill-synopsis { line-height: 1.5; margin-bottom: 1.1rem; }
+.show-chooser { margin-top: auto; }
+.bill-actions, .saved-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .9rem; margin-top: .8rem; }
+.playbill .quiet { padding-inline: 0; font-size: .85rem; }
+.playbill .primary, .playbill .secondary { text-decoration: none; }
+.conflict-text { margin-top: .4rem; color: var(--wine); font-size: .85rem; }
+.program-heading { padding: 2.8rem 0 1.75rem; }
+.saved-item { display: grid; grid-template-columns: minmax(125px, .34fr) 1fr; gap: 1.2rem; padding: 1.35rem 0; border-top: 1px solid var(--line); }
+.saved-date { margin-top: .3rem; font: 1.2rem/1.35 var(--serif); color: var(--wine); }
+.empty-state { padding: 1.8rem; border: 1px solid var(--line); background: var(--panel); border-radius: 7px; }
+.empty-state p { margin: .5rem 0 1rem; }
+.hidden-list { margin-top: 1.2rem; color: var(--wine); }
+.hidden-list summary { cursor: pointer; }
+.hidden-list button { margin-right: 1.2rem; }
+.program-notice:not(:empty) { position: fixed; z-index: 3; left: 50%; bottom: 1rem; transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem); pointer-events: none; padding: .7rem 1.1rem; border-radius: 7px; background: var(--wine-deep); color: white; box-shadow: 0 3px 14px #30232a30; }
+@media (max-width: 680px) {
+  .playbill .wordmark { font-size: 1.75rem; min-height: auto; }
+  .playbill nav a { font-size: .82rem; }
+  .bill-intro { grid-template-columns: 1fr; margin-top: 1rem; }
+  .bill-heading { padding: 1.3rem 1.1rem; }
+  .bill-art { display: none; }
+  .bill-grid { grid-template-columns: 1fr; gap: 1rem; }
+  .filter-bar { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem; }
+  .filter-bar select { min-width: 0; width: 100%; }
+  .result-count { grid-column: 1 / -1; margin: 0; padding: .1rem 0 0; }
+  .saved-item { grid-template-columns: 1fr; gap: .3rem; }
+  .saved-date { font-size: 1rem; }
+}

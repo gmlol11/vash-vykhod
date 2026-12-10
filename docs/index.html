@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf6ef">
+  <title>Ваш выход · Афиша</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="program.css">
+  <script defer src="prep-content.js"></script>
+  <script defer src="auto-prep.js"></script>
+  <script defer src="program-logic.js"></script>
+  <script defer src="program.js"></script>
+</head>
+<body>
+  <div class="shell playbill">
+    <header class="masthead">
+      <a class="wordmark" href="#afisha" aria-label="Ваш выход, к афише">Ваш выход<span aria-hidden="true">.</span></a>
+      <nav aria-label="Разделы">
+        <a href="#afisha" id="nav-list">Афиша</a>
+        <a href="#program" id="nav-saved">Моя программа <span id="nav-count">0</span></a>
+      </nav>
+    </header>
+    <main>
+      <section id="profile" aria-labelledby="profile-title" hidden>
+        <div class="bill-intro">
+          <div class="bill-heading">
+            <p class="eyebrow">Театры Москвы</p>
+            <h1 id="profile-title" tabindex="-1">Какой театр вам ближе?</h1>
+            <p>Отметьте то, что важно именно вам. Подберём показы и подскажем, за чем следить в зале.</p>
+          </div>
+          <div class="bill-art"><img src="hero.webp" alt=""></div>
+        </div>
+        <form id="profile-form" class="profile-form">
+          <fieldset>
+            <legend>Что вам интереснее замечать со своего места?</legend>
+            <div class="choices" id="profile-interests"></div>
+          </fieldset>
+          <div class="form-grid extras">
+            <label>Когда удобно пойти?
+              <select id="profile-week" name="week"><option value="">Пока без привязки к неделе</option></select>
+            </label>
+            <label>Какой длительности спектакли показать первыми?
+              <select name="duration"><option value="">Любой длительности</option><option value="120">До двух часов</option><option value="180">До трёх часов</option></select>
+            </label>
+          </div>
+          <fieldset>
+            <legend>Какие произведения вы уже видели?</legend>
+            <p class="profile-hint">Уберём из подборки все их постановки.</p>
+            <div class="choices" id="profile-seen"></div>
+          </fieldset>
+          <div class="bill-actions">
+            <button type="submit" class="primary">Показать мою подборку</button>
+            <button type="button" class="quiet" id="skip-profile">Пропустить и открыть афишу</button>
+          </div>
+        </form>
+      </section>
+      <section id="afisha" aria-labelledby="list-title" hidden>
+        <div class="bill-intro">
+          <div class="bill-heading">
+            <p class="eyebrow">Театры Москвы</p>
+            <h1 id="list-title" tabindex="-1">Куда пойдём?</h1>
+            <p id="list-description">Выберите спектакль и сохраните дату в программе. Там же вы найдёте материалы перед визитом.</p>
+            <a href="#profile" id="edit-profile">Настроить подборку</a>
+          </div>
+          <div class="bill-art"><img src="hero.webp" alt=""></div>
+        </div>
+        <div class="filter-bar">
+          <label>Когда удобно
+            <select id="period">
+              <option value="30">Ближайшие 30 дней</option>
+              <option value="60">Ближайшие 60 дней</option>
+              <option value="all">Все будущие даты</option>
+            </select>
+          </label>
+          <label>Что интересно
+            <select id="interest">
+              <option value="">Любая тема</option>
+              <option value="music">Музыка и голос</option>
+              <option value="space">Сценография</option>
+              <option value="acting">Слово и актёрская игра</option>
+            </select>
+          </label>
+          <span id="result-count" class="result-count"></span>
+        </div>
+        <div id="results" class="bill-grid"></div>
+        <div class="empty-state" id="no-results" hidden>
+          <h2>Показов по этому запросу нет</h2>
+          <p>Попробуйте другие даты, верните скрытую постановку или <a href="#profile">измените свои предпочтения</a>.</p>
+          <button type="button" class="secondary" id="reset-filters">Показать все будущие даты и темы</button>
+        </div>
+        <details id="hidden-shows" class="hidden-list" hidden>
+          <summary>Скрытые постановки</summary>
+          <div id="hidden-items"></div>
+        </details>
+      </section>
+      <section id="program" aria-labelledby="program-title" hidden>
+        <div class="program-heading">
+          <h1 id="program-title" tabindex="-1">Моя программа</h1>
+          <p id="program-info">Выбранные показы и материалы к каждому визиту.</p>
+        </div>
+        <div id="saved-items"></div>
+        <div class="empty-state" id="empty-program">
+          <h2>Какой будет первый выход?</h2>
+          <p>В афише выберите постановку и добавьте подходящий показ.</p>
+          <a class="primary" href="#afisha">Выбрать спектакль</a>
+        </div>
+      </section>
+      <p class="program-notice" id="notice" role="status" aria-live="polite"></p>
+      <noscript>Для подбора и сохранения программы включите JavaScript в браузере.</noscript>
+    </main>
+    <footer><span>Ваш выход · Москва</span><span id="feed-date"></span></footer>
+  </div>
+</body>
+</html>
