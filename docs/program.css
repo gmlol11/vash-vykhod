@@ -32,11 +32,31 @@
 .visit-settings summary { padding: .75rem .1rem; color: var(--wine); font-weight: 600; cursor: pointer; }
 .visit-settings form { max-width: 52rem; padding: .45rem .1rem 1.25rem; }
 .portrait { margin-bottom: 2rem; }
-.portrait-pick { max-width: 48rem; margin: 1.5rem 0; padding: .2rem 0 .2rem 1rem; border-left: 3px solid var(--wine); }
-.portrait-pick .eyebrow { margin-bottom: .35rem; }
-.portrait-pick h2 { margin: .15rem 0 .45rem; }
-.portrait-pick > p:not(.eyebrow) { color: var(--muted); }
-.portrait-pick a { display: inline-block; margin-top: .55rem; color: var(--wine); text-underline-offset: .2em; }
+.taste-pair, .genre-choices, .journey-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.taste-pair .taste-card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; }
+.taste-card input { position: absolute; z-index: 1; inset: .55rem auto auto .55rem; margin: 0; }
+.taste-card:focus-within { outline: 2px solid var(--wine); outline-offset: 3px; }
+.taste-card:has(input:checked) { box-shadow: inset 0 0 0 1px var(--wine); }
+.taste-poster { display: block; min-height: 92px; aspect-ratio: 2/1; background: var(--poster) center/cover no-repeat, var(--poster-fallback); }
+.taste-lenkom { --poster: url("https://media.ticketland.ru/images/420x270/a4/39/a439aa2217ae28d7e35bf3f259662ff8.jpg"); --poster-fallback: repeating-linear-gradient(90deg, transparent 0 24px, #783b3926 25px 26px), #ead9cd; }
+.taste-fomenko { --poster: url("https://media.ticketland.ru/images/420x270/96/7e/967e3c2b877eb11b38489f95695b1a0c.jpeg"); --poster-fallback: repeating-linear-gradient(0deg, #284a3533 0 1px, transparent 1px 9px) center/100% 37px no-repeat, #d3dabd; }
+.taste-copy { display: grid; align-content: start; gap: .35rem; padding: .75rem; }
+.taste-copy strong { font: 1.14rem/1.18 var(--serif); color: var(--wine-deep); }
+.taste-copy small { line-height: 1.3; color: var(--muted); }
+.genre-choices { margin-top: 1.2rem; }
+.genre-choices label { display: grid; align-content: end; gap: .25rem; font-size: .88rem; }
+.genre-choices select { width: 100%; min-width: 0; }
+.curation-group { margin: 1.3rem 0; }
+.curation-group > h2 { margin-bottom: .65rem; color: var(--wine-deep); }
+.curation-group:not(:has(.journey-option)) { display: none; }
+.journey-option { min-width: 0; display: flex; flex-direction: column; gap: .65rem; padding: clamp(.85rem, 3vw, 1.5rem); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.journey-option:has(input:checked), .journey-option:has(button[aria-pressed="true"]) { border-color: var(--wine); }
+.journey-option h2 { color: var(--wine-deep); line-height: 1.12; }
+.journey-option p, .journey-actions p { margin: 0; }
+.journey-meta { color: var(--muted); font-size: .88rem; }
+.journey-detail { padding: .7rem .8rem; border-inline-start: 2px solid var(--wine); color: var(--ink); background: var(--paper); }
+.journey-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; margin-top: 1rem; }
+.journey-stage { margin-bottom: 2rem; }
 .match-note { margin: 0 0 1rem; padding-left: .75rem; border-left: 2px solid var(--wine); color: var(--wine-deep); font-size: .92rem; }
 .bill-art { min-height: 192px; overflow: hidden; position: relative; }
 .bill-art img { position: absolute; inset: 0; height: 100%; object-fit: cover; object-position: 50% 40%; }
@@ -71,6 +91,7 @@
   .profile-form { padding: 1.35rem 1.1rem; }
   .profile-form legend { max-width: none; }
   .visit-settings .form-grid { grid-template-columns: 1fr; }
+  .journey-options { grid-template-columns: 1fr; }
   .playbill .wordmark { font-size: 1.75rem; min-height: auto; }
   .playbill nav a { font-size: .82rem; }
   .bill-intro { grid-template-columns: 1fr; margin-top: 1rem; }

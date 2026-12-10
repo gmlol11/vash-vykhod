@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 require('../docs/program-logic.js');
 const { futureShows, conflict, restoreIds, endOfPeriod } = globalThis.programLogic;
-const { weekOf, workKey, matchProfile, portrait } = globalThis.programLogic;
+const { weekOf, workKey, matchProfile, portrait, shortList, curate } = globalThis.programLogic;
 const now = Date.parse('2026-12-10T18:00:00+03:00');
 const card = (id, dates, minutes) => ({ id, ticketland: { dates }, prepDurationMinutes: minutes });
 const rows = futureShows([
@@ -69,4 +69,52 @@ assert.equal(matchProfile({ id: 'unknown' }, [], [], musicProfile).motiveReason,
 const convenient = matchProfile(staged, [fomenko], [], tastes);
 assert(matchProfile(staged, [], ['music'], tastes).score > convenient.score);
 assert(matchProfile(cherry, [], [], spaceProfile).score > convenient.score);
-console.log('Проверены культурный портрет, выдача по вкусу, недели, даты и восстановление программы.');
+const repertoire = [
+  { ...card('novaya-opera-onegin', ['2026-12-11T19:00'], 130), title: 'Евгений Онегин' },
+  { ...card('lenkom-sad', ['2026-12-10T19:00'], 130), title: 'Вишнёвый сад' },
+  { ...card('fomenko-sad', ['2026-12-13T19:00'], 165), title: 'Вишневый сад' },
+  { ...card('fomenko-egipet', ['2026-12-11T19:00', '2026-12-12T19:00'], 120), title: 'Египетские ночи' },
+  { ...card('sovremennik-pigmalion', ['2026-12-11T19:00'], 180), title: 'Пигмалион' },
+  { ...card('ticketland-7452775', ['2026-12-12T19:00'], 180), title: 'Волки и овцы' },
+  { ...card('already-started', ['2026-12-10T16:00'], 180), title: 'Прошедший показ', synopsis: 'Описание' }
+];
+const options = { cards: repertoire, shows: futureShows(repertoire, now), hidden: [], interestsByCard: () => [] };
+const musicTaste = { motives: ['feel'], register: 'modern', genres: {opera: 'high'} };
+const sceneryTaste = { motives: ['understand', 'beauty'], register: 'classic', genres: {opera: 'low', drama: 'high'} };
+const musicList = shortList({ ...options, profile: musicTaste });
+const sceneryList = shortList({ ...options, profile: sceneryTaste });
+assert.deepEqual(musicList.slice(0, 2).map(row => row.card.id), ['novaya-opera-onegin', 'fomenko-sad']);
+assert.equal(sceneryList[0].card.id, 'lenkom-sad');
+assert.equal(sceneryList.some(row => row.genre === 'Опера'), false);
+assert.equal(musicList.length, 4);
+assert.equal(sceneryList.length, 4);
+assert.equal(new Set(musicList.map(row => workKey(row.card))).size, 4);
+assert(musicList.every(row => row.reason && row.dates.every(date => date.start > now)));
+assert.match(musicList[0].reason, /хор/);
+assert.match(sceneryList[0].match.reason, /выбрали/);
+assert.equal(portrait({ motives: ['discuss', 'company'] }).title, 'В курсе');
+assert.match(portrait(musicTaste).description, /опере/);
+assert.match(portrait(sceneryTaste).description, /пространство/);
+assert.notEqual(portrait(musicTaste).title, portrait(sceneryTaste).title);
+const constrained = shortList({
+  ...options, profile: { ...sceneryTaste, seen: ['вишневый сад'] }, hidden: ['ticketland-7452775']
+});
+assert.equal(constrained.length, 2);
+assert.deepEqual(shortList({ ...options, profile: { genres: {opera: 'low', drama: 'low'} } }), []);
+
+const chosen = musicList.slice(0, 2).map(row => row.dates[0]);
+const additions = curate({ ...options, profile: musicTaste, chosen });
+assert.equal(additions.length, 1);
+assert.equal(additions[0].card.id, 'fomenko-egipet');
+assert.equal(additions[0].show.date, '2026-12-12');
+assert.match(additions[0].reason, /Пушкин/);
+const stageChosen = [sceneryList[0].dates[0]];
+const stageAdditions = curate({ ...options, profile: sceneryTaste, chosen: stageChosen });
+assert.equal(stageAdditions.length, 2);
+assert.match(stageAdditions.find(row => row.card.id === 'ticketland-7452775').reason, /подвижной стене/);
+assert(stageAdditions.every(row => !conflict(row.show, stageChosen)));
+assert.deepEqual(curate({ ...options, profile: sceneryTaste, chosen: [] }), []);
+const existing = [options.shows.find(show => show.cardId === 'ticketland-7452775')];
+assert(!curate({ ...options, profile: sceneryTaste, chosen: stageChosen, existing })
+  .some(row => row.card.id === 'ticketland-7452775'));
+console.log('Проверены культурный профиль, подбор четырёх, кураторские связи, ограничения и восстановление программы.');

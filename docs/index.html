@@ -23,37 +23,76 @@
       </nav>
     </header>
     <main>
+      <section id="welcome" aria-labelledby="welcome-title" hidden>
+        <div class="bill-intro">
+          <div class="bill-heading">
+            <p class="eyebrow">Ваш выход · Москва</p>
+            <h1 id="welcome-title" tabindex="-1">Вечер, который вам объяснят</h1>
+            <p>Соберём программу под ваш вкус. К каждому выбранному вечеру дадим повод всмотреться, вслушаться и обсудить увиденное.</p>
+            <div class="bill-actions">
+              <a id="welcome-start" href="#profile" class="primary">Познакомиться</a>
+              <a id="welcome-skip" href="#afisha" class="quiet">Сразу к афише</a>
+            </div>
+          </div>
+          <div class="bill-art"><img src="hero.webp" alt=""></div>
+        </div>
+      </section>
       <section id="profile" aria-labelledby="profile-title" hidden>
         <h1 id="profile-title" class="sr-only" tabindex="-1">Ваш зрительский профиль</h1>
         <div class="profile-layout">
           <form id="profile-form" class="profile-form">
             <div class="profile-progress">
-              <label id="profile-progress" for="profile-meter">Шаг 1 из 3</label>
-              <progress id="profile-meter" max="3" value="1"></progress>
+              <label id="profile-progress" for="profile-meter">Шаг 1 из 5</label>
+              <progress id="profile-meter" max="5" value="1"></progress>
             </div>
             <fieldset data-profile-step="0">
-              <legend id="step-title-0" tabindex="-1">Вы выходите из театра. Что делает вечер удачным?</legend>
-              <p class="profile-hint">Выберите близкий ответ или просто перейдите дальше.</p>
-              <div class="scene-choices">
-                <label class="choice"><input type="radio" name="motive" value="feel"><span>Спектакль закончился, а я всё ещё переживаю за героев.</span></label>
-                <label class="choice"><input type="radio" name="motive" value="understand"><span>Знакомая история вдруг открылась с другой стороны.</span></label>
-                <label class="choice"><input type="radio" name="motive" value="discuss"><span>Мы всю дорогу домой обсуждаем, кто из героев был прав.</span></label>
+              <legend id="step-title-0" tabindex="-1">На какой «Вишнёвый сад» вы бы пошли?</legend>
+              <p class="profile-hint">Одна пьеса, две постановки. Выберите ту, что вас больше зацепила.</p>
+              <div class="scene-choices taste-pair">
+                <label class="choice taste-card">
+                  <input type="radio" name="register" value="classic">
+                  <span class="taste-poster taste-lenkom" aria-hidden="true"></span>
+                  <span class="taste-copy"><strong>Спор вокруг усадьбы</strong><small>Марк Захаров · Ленком</small></span>
+                </label>
+                <label class="choice taste-card">
+                  <input type="radio" name="register" value="modern">
+                  <span class="taste-poster taste-fomenko" aria-hidden="true"></span>
+                  <span class="taste-copy"><strong>Комедия с полькой Шнитке</strong><small>Иван Поповски · Мастерская Фоменко</small></span>
+                </label>
               </div>
             </fieldset>
             <fieldset data-profile-step="1" hidden>
-              <legend id="step-title-1" tabindex="-1">Что из этого задержит ваше внимание?</legend>
-              <p class="profile-hint">Можно отметить несколько моментов.</p>
-              <div class="scene-choices" id="profile-interests">
-                <label class="choice"><input type="checkbox" name="interests" value="music"><span>Голос подхватывает мелодию, которую до этого играл оркестр.</span></label>
-                <label class="choice"><input type="checkbox" name="interests" value="space"><span>Меняется свет, и та же комната вдруг кажется чужой.</span></label>
-                <label class="choice"><input type="checkbox" name="interests" value="acting"><span>Актёр делает паузу, и обычная реплика звучит как признание.</span></label>
+              <legend id="step-title-1" tabindex="-1">Зачем вы идёте?</legend>
+              <p class="profile-hint">Можно отметить несколько причин.</p>
+              <div class="scene-choices">
+                <label class="choice"><input type="checkbox" name="motives" value="feel"><span>Отвлечься и что-то почувствовать</span></label>
+                <label class="choice"><input type="checkbox" name="motives" value="understand"><span>Понять, почему об этом спектакле говорят</span></label>
+                <label class="choice"><input type="checkbox" name="motives" value="beauty"><span>Ради света, музыки или красивой сцены</span></label>
+                <label class="choice"><input type="checkbox" name="motives" value="discuss"><span>Подхватить разговор о том, что сейчас обсуждают</span></label>
+                <label class="choice"><input type="checkbox" name="motives" value="company"><span>Провести вечер вместе</span></label>
               </div>
             </fieldset>
             <fieldset data-profile-step="2" hidden>
-              <legend id="step-title-2" tabindex="-1">Что почитаем перед спектаклем?</legend>
+              <legend id="step-title-2" tabindex="-1">Что из этого вы уже видели?</legend>
+              <p class="profile-hint">Отметьте знакомые произведения. Мы уберём их из рекомендаций. Если всё хочется посмотреть, переходите дальше.</p>
+              <div id="profile-seen" class="choices"></div>
+            </fieldset>
+            <fieldset data-profile-step="3" hidden>
+              <legend id="step-title-3" tabindex="-1">Что вам любопытно?</legend>
+              <p class="profile-hint">Сейчас для подбора доступны драма и опера.</p>
+              <div class="genre-choices">
+                <label>Опера<select name="genre-opera"><option value="">Не выбрано</option><option value="low">Не тянет</option><option value="curious">Любопытно</option><option value="high">Очень хочу</option></select></label>
+                <label>Драма<select name="genre-drama"><option value="">Не выбрано</option><option value="low">Не тянет</option><option value="curious">Любопытно</option><option value="high">Очень хочу</option></select></label>
+                <label>Балет<select name="genre-ballet"><option value="">Не выбрано</option><option value="low">Не тянет</option><option value="curious">Любопытно</option><option value="high">Очень хочу</option></select></label>
+                <label>Симфоническая музыка<select name="genre-symph"><option value="">Не выбрано</option><option value="low">Не тянет</option><option value="curious">Любопытно</option><option value="high">Очень хочу</option></select></label>
+                <label>Изобразительное искусство<select name="genre-art"><option value="">Не выбрано</option><option value="low">Не тянет</option><option value="curious">Любопытно</option><option value="high">Очень хочу</option></select></label>
+              </div>
+            </fieldset>
+            <fieldset data-profile-step="4" hidden>
+              <legend id="step-title-4" tabindex="-1">Сколько рассказать перед выходом?</legend>
               <div class="scene-choices">
-                <label class="choice"><input type="radio" name="depth" value="brief"><span>Одну деталь, которую интересно будет заметить из зала.</span></label>
-                <label class="choice"><input type="radio" name="depth" value="full"><span>Небольшой рассказ о замысле постановки и о том, как он проявляется на сцене.</span></label>
+                <label class="choice"><input type="radio" name="depth" value="brief"><span>Одну деталь, которую можно заметить из зала</span></label>
+                <label class="choice"><input type="radio" name="depth" value="full"><span>Небольшой рассказ о замысле спектакля</span></label>
               </div>
             </fieldset>
             <div class="bill-actions">
@@ -74,15 +113,41 @@
           </div>
           <div class="bill-art"><img src="hero.webp" alt=""></div>
         </div>
-        <article class="portrait-pick" id="portrait-pick" hidden>
-          <p class="eyebrow">С какого спектакля начать</p>
-          <h2 id="portrait-show"></h2>
-          <p id="portrait-reason"></p>
-          <a id="portrait-preview" href="preparation.html">Заглянуть в подготовку</a>
-        </article>
         <div class="bill-actions">
-          <a id="portrait-open" class="primary" href="#afisha">Открыть мою афишу</a>
+          <a id="portrait-open" class="primary" href="#shortlist">Собрать программу</a>
           <a id="portrait-edit" class="quiet" href="#profile">Изменить ответы</a>
+        </div>
+      </section>
+      <section class="journey-stage" id="shortlist" aria-labelledby="shortlist-title" hidden>
+        <div class="program-heading">
+          <h1 id="shortlist-title" tabindex="-1">Выберите свои вечера</h1>
+          <p id="shortlist-description">Выберите один или два показа. Предложим, чем дополнить ваш выбор.</p>
+          <a class="quiet" id="shortlist-settings" href="#afisha">Настроить даты в афише</a>
+        </div>
+        <div class="journey-options" id="shortlist-items"></div>
+        <div class="journey-actions">
+          <button type="button" class="primary" id="shortlist-next" disabled>Подобрать дополнения</button>
+          <p id="shortlist-count" role="status"></p>
+          <a class="quiet" href="#portrait">Назад к профилю</a>
+        </div>
+      </section>
+      <section class="journey-stage" id="curation" aria-labelledby="curation-title" hidden>
+        <div class="program-heading">
+          <h1 id="curation-title" tabindex="-1">Дополните программу</h1>
+          <p>Оставьте предложения, которые подойдут именно вам.</p>
+        </div>
+        <section class="curation-group" id="own-picks" aria-labelledby="own-picks-title">
+          <h2 id="own-picks-title">Ваш выбор</h2>
+          <div class="journey-options" id="curation-picks"></div>
+        </section>
+        <section class="curation-group" id="curator-picks" aria-labelledby="curator-picks-title">
+          <h2 id="curator-picks-title">От куратора</h2>
+          <div class="journey-options" id="curation-items"></div>
+        </section>
+        <p id="curation-empty" hidden></p>
+        <div class="journey-actions">
+          <button type="button" class="primary" id="curation-save">Сохранить программу</button>
+          <a class="quiet" href="#shortlist">Изменить выбор</a>
         </div>
       </section>
       <section id="afisha" aria-labelledby="list-title" hidden>
@@ -91,7 +156,10 @@
             <p class="eyebrow">Театры Москвы</p>
             <h1 id="list-title" tabindex="-1">Куда пойдём?</h1>
             <p id="list-description">Выберите спектакль и сохраните дату в программе. Там же вы найдёте материалы перед визитом.</p>
-            <a href="#profile" id="edit-profile">Составить зрительский профиль</a>
+            <div class="bill-actions">
+              <a href="#profile" id="edit-profile">Составить зрительский профиль</a>
+              <a href="#shortlist" id="return-to-shortlist" hidden>Вернуться к подборке</a>
+            </div>
           </div>
           <div class="bill-art"><img src="hero.webp" alt=""></div>
         </div>
@@ -106,11 +174,6 @@
                 <select name="duration"><option value="">Любой длительности</option><option value="120">До двух часов</option><option value="180">До трёх часов</option></select>
               </label>
             </div>
-            <fieldset>
-              <legend>Какие произведения вы уже видели?</legend>
-              <p class="profile-hint">Уберём из подборки все их постановки.</p>
-              <div class="choices" id="profile-seen"></div>
-            </fieldset>
             <button type="submit" class="secondary" id="visit-save">Сохранить пожелания</button>
           </form>
         </details>
@@ -147,6 +210,7 @@
         <div class="program-heading">
           <h1 id="program-title" tabindex="-1">Моя программа</h1>
           <p id="program-info">Выбранные показы и материалы к каждому визиту.</p>
+          <a class="quiet" href="#shortlist">Собрать новую подборку</a>
         </div>
         <div id="saved-items"></div>
         <div class="empty-state" id="empty-program">
