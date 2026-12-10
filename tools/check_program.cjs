@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 require('../docs/program-logic.js');
 const { futureShows, conflict, restoreIds, endOfPeriod } = globalThis.programLogic;
-const { weekOf, workKey, matchProfile } = globalThis.programLogic;
+const { weekOf, workKey, matchProfile, portrait } = globalThis.programLogic;
 const now = Date.parse('2026-12-10T18:00:00+03:00');
 const card = (id, dates, minutes) => ({ id, ticketland: { dates }, prepDurationMinutes: minutes });
 const rows = futureShows([
@@ -46,8 +46,27 @@ assert.equal(workKey({ title: 'Вишнёвый сад' }), workKey({ workTitle:
 const tastes = { interests: ['music'], duration: '180', week: '2026-12-07' };
 const staged = { prepDurationMinutes: 165 };
 const match = matchProfile(staged, [fomenko], ['music'], tastes);
-assert.equal(match.score, 3);
+assert(match.score > matchProfile(staged, [fomenko], [], tastes).score);
 assert.equal(match.weekShow.id, fomenko.id);
 assert.equal(matchProfile(staged, [fomenko], [], null).score, 0);
 assert.equal(matchProfile({}, [], [], tastes).score, 0);
-console.log('Проверены недели, ранжирование по ответам, пропуск, произведения, даты и восстановление программы.');
+assert.equal(portrait(null).title, 'Открытый выбор');
+assert.deepEqual(portrait({ week: tastes.week, duration: '180', seen: ['пьеса'], depth: 'full' }), portrait({}));
+assert.equal(portrait(tastes).title, 'Театр на слух');
+const musicProfile = { motive: 'feel', interests: ['music'] };
+const spaceProfile = { motive: 'understand', interests: ['space'] };
+assert.notEqual(portrait(musicProfile).title, portrait(spaceProfile).title);
+assert.notEqual(portrait(musicProfile).title, portrait({ ...musicProfile, motive: 'discuss' }).title);
+const mixed = portrait({ ...spaceProfile, interests: ['space', 'acting'] });
+assert.match(mixed.description, /света/);
+assert.match(mixed.description, /жесты/);
+const onegin = { id: 'novaya-opera-onegin' };
+const cherry = { id: 'lenkom-sad' };
+assert(matchProfile(onegin, [], ['music'], musicProfile).score > matchProfile(cherry, [], ['space'], musicProfile).score);
+assert(matchProfile(cherry, [], ['space'], spaceProfile).score > matchProfile(onegin, [], ['music'], spaceProfile).score);
+assert.match(matchProfile(onegin, [], [], musicProfile).motiveReason, /хор/);
+assert.equal(matchProfile({ id: 'unknown' }, [], [], musicProfile).motiveReason, '');
+const convenient = matchProfile(staged, [fomenko], [], tastes);
+assert(matchProfile(staged, [], ['music'], tastes).score > convenient.score);
+assert(matchProfile(cherry, [], [], spaceProfile).score > convenient.score);
+console.log('Проверены культурный портрет, выдача по вкусу, недели, даты и восстановление программы.');

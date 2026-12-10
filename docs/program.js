@@ -1,5 +1,5 @@
 (() => {
-  const { futureShows, conflict, restoreIds, endOfPeriod, weekOf, workKey, matchProfile } = window.programLogic;
+  const { futureShows, conflict, restoreIds, endOfPeriod, weekOf, workKey, matchProfile, portrait } = window.programLogic;
   const cards = window.prepContent;
   const catalog = new Map(cards.map(card => [card.id, card]));
   const byId = id => document.getElementById(id);
@@ -107,6 +107,9 @@
   function cleanProfile(profile) {
     if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return null;
     return {
+      version: profile.version === 2 ? 2 : 1,
+      motive: ['feel', 'understand', 'discuss'].includes(profile.motive) ? profile.motive : '',
+      depth: ['brief', 'full'].includes(profile.depth) ? profile.depth : '',
       interests: Array.isArray(profile.interests) ? [...interestNames.keys()].filter(key => profile.interests.includes(key)) : [],
       seen: Array.isArray(profile.seen) ? [...works.keys()].filter(key => profile.seen.includes(key)) : [],
       duration: ['120', '180'].includes(profile.duration) ? profile.duration : '',
@@ -119,7 +122,7 @@
     return weekFormat.formatRange(start, new Date(start.getTime() + 6 * 86400000));
   }
   function hasPreferences(profile) {
-    return profile && Boolean(profile.interests.length || profile.week || profile.duration || profile.seen.length);
+    return profile && Boolean(profile.motive || profile.interests.length || profile.week || profile.duration || profile.seen.length);
   }
   function profileChoices(id, name, options, selected) {
     byId(id).replaceChildren(...Array.from(options, ([value, title]) => {
@@ -134,16 +137,44 @@
     }));
   }
   function showProfile() {
+    const profile = cleanProfile(history.state?.tasteAnswers) || state.profile || cleanProfile({});
+    const form = byId('profile-form');
+    form.reset();
+    const fields = form.elements;
+    fields.motive.value = profile.motive;
+    fields.depth.value = profile.depth;
+    for (const input of fields.interests) input.checked = profile.interests.includes(input.value);
+    byId('skip-profile').textContent = state.profile?.version === 2 ? 'Выйти без изменений' : 'Пропустить и открыть афишу';
+  }
+  function tasteAnswers() {
+    const form = new FormData(byId('profile-form'));
+    return { motive: form.get('motive'), interests: form.getAll('interests'), depth: form.get('depth') };
+  }
+  function rememberAnswers() {
+    history.replaceState({...history.state, tasteAnswers: tasteAnswers()}, '');
+  }
+  function currentStep() {
+    return location.hash === '#profile-3' ? 2 : location.hash === '#profile-2' ? 1 : 0;
+  }
+  function showStep() {
+    const step = currentStep();
+    for (const page of byId('profile-form').querySelectorAll('[data-profile-step]')) {
+      page.hidden = Number(page.dataset.profileStep) !== step;
+    }
+    byId('profile-progress').textContent = 'Шаг ' + (step + 1) + ' из 3';
+    byId('profile-meter').value = step + 1;
+    byId('profile-back').hidden = step === 0;
+    byId('profile-next').textContent = step === 2 ? 'Собрать профиль' : 'Дальше';
+  }
+  function showVisitSettings() {
     const profile = state.profile || cleanProfile({});
-    profileChoices('profile-interests', 'interests', interestNames, profile.interests);
     profileChoices('profile-seen', 'seen', works, profile.seen);
     const weeks = [...new Set(shows.map(show => weekOf(show.date)))];
     const week = byId('profile-week');
     week.length = 1;
     for (const value of weeks) week.add(new Option(weekLabel(value), value));
     week.value = weeks.includes(profile.week) ? profile.week : '';
-    byId('profile-form').elements.duration.value = profile.duration;
-    byId('skip-profile').textContent = state.profile ? 'Вернуться без изменений' : 'Пропустить и открыть афишу';
+    byId('visit-form').elements.duration.value = profile.duration;
   }
   function cardView(card, dates, match) {
     const article = element('article', '', 'bill-card');
@@ -162,6 +193,7 @@
     if (sourceOnly(card)) body.append(element('p', 'Перед визитом доступны материалы театра. Текст подготовки пока не готов.', 'bill-synopsis'));
     if (card.autoStatus === 'draft') body.append(element('p', 'Подготовка к визиту · черновик модели', 'bill-venue'));
     const reasons = [];
+    if (match.motiveReason) reasons.push(match.motiveReason);
     if (match.themes.length) reasons.push('Ваша тема — ' + match.themes.map(key => interestNames.get(key).toLocaleLowerCase('ru')).join(', ') + '.');
     if (match.weekShow) reasons.push('Есть показ в выбранную неделю.');
     if (match.duration) reasons.push('Укладывается в ' + (state.profile.duration === '120' ? 'два' : 'три') + ' часа.');
@@ -200,9 +232,7 @@
     return article;
   }
 
-  function renderList() {
-    const limit = endOfPeriod(byId('period').value);
-    const interest = byId('interest').value;
+  function rankedShows(limit, interest) {
     const grouped = new Map();
     for (const show of shows) {
       if (show.start >= limit || state.hidden.includes(show.cardId)) continue;
@@ -212,23 +242,48 @@
       if (!grouped.has(show.cardId)) grouped.set(show.cardId, []);
       grouped.get(show.cardId).push(show);
     }
-    byId('result-count').textContent = 'Постановок: ' + grouped.size;
-    const ranked = Array.from(grouped, ([id, dates]) => {
+    return Array.from(grouped, ([id, dates]) => {
       const card = catalog.get(id);
       return { card, dates, match: matchProfile(card, dates, cardInterests(card), state.profile) };
     }).sort((a, b) => b.match.score - a.match.score);
+  }
+  function renderPortrait() {
+    const profile = state.profile;
+    const result = portrait(profile);
+    byId('portrait-title').textContent = result.title;
+    const reading = profile?.depth === 'brief' ? 'Перед выходом вам хватит одной детали, которую можно заметить из зала.'
+      : profile?.depth === 'full' ? 'Перед выходом вы хотите прочитать, как задуман спектакль и на что обратить внимание в зале.' : '';
+    byId('portrait-description').textContent = [result.description, reading].filter(Boolean).join(' ');
+    const pick = rankedShows(Infinity, '').find(({ match }) => match.themes.length || match.motiveReason);
+    byId('portrait-pick').hidden = !pick;
+    if (pick) {
+      const { card, dates, match } = pick;
+      const show = match.weekShow || dates[0];
+      byId('portrait-show').textContent = '«' + card.title + '» · ' + card.venue;
+      const reason = match.motiveReason || 'Здесь стоит обратить внимание на ' +
+        match.themes.map(key => ({music: 'музыку и голос', space: 'сценографию', acting: 'слово и актёрскую игру'})[key]).join(', ') + '.';
+      byId('portrait-reason').textContent = reason + ' Ближайший подходящий показ — ' + dateFormat.format(show.start) + '.';
+      const link = byId('portrait-preview');
+      link.href = 'preparation.html?from=portrait&show=' + encodeURIComponent(show.id) + '#' + encodeURIComponent(card.id);
+      link.textContent = sourceOnly(card) ? 'Посмотреть материал театра' : 'Заглянуть в подготовку';
+    }
+  }
+  function renderList() {
+    const ranked = rankedShows(endOfPeriod(byId('period').value), byId('interest').value);
+    byId('result-count').textContent = 'Постановок: ' + ranked.length;
     byId('results').replaceChildren(...ranked.map(({card, dates, match}) => cardView(card, dates, match)));
     const profile = state.profile;
     const tuned = hasPreferences(profile);
     byId('list-title').textContent = tuned ? 'Ваша подборка' : 'Куда пойдём?';
     const summary = [];
-    if (profile?.interests.length) summary.push('Вам интересно: ' + profile.interests.map(key => interestNames.get(key).toLocaleLowerCase('ru')).join(', ') + '.');
     if (profile?.week) summary.push('Удобная неделя — ' + weekLabel(profile.week) + '.');
     if (profile?.duration) summary.push('Сначала спектакли до ' + (profile.duration === '120' ? 'двух' : 'трёх') + ' часов.');
     if (profile?.seen.length) summary.push('Убрали виденное: ' + profile.seen.map(key => '«' + works.get(key) + '»').join(', ') + '.');
     byId('list-description').textContent = summary.join(' ') || defaultDescription;
-    byId('edit-profile').textContent = tuned ? 'Изменить предпочтения' : 'Настроить подборку';
-    byId('no-results').hidden = grouped.size !== 0;
+    const hasPortrait = profile?.version === 2 && Boolean(profile.motive || profile.interests.length || profile.depth);
+    byId('edit-profile').href = hasPortrait ? '#portrait' : '#profile';
+    byId('edit-profile').textContent = hasPortrait ? 'Мой зрительский профиль' : 'Собрать зрительский профиль';
+    byId('no-results').hidden = ranked.length !== 0;
     byId('hidden-shows').hidden = !state.hidden.length;
     byId('hidden-items').replaceChildren(...state.hidden.map(id => {
       const card = catalog.get(id);
@@ -259,18 +314,24 @@
     const focusId = document.activeElement?.id;
     sync();
     const program = location.hash === '#program';
-    const profile = location.hash === '#profile' || (!location.hash && !state.profile);
+    const profile = ['#profile', '#profile-2', '#profile-3'].includes(location.hash) ||
+      (!location.hash && state.profile?.version !== 2);
+    const result = location.hash === '#portrait';
     if (profile && byId('profile').hidden) showProfile();
     byId('profile').hidden = !profile;
-    byId('afisha').hidden = program || profile;
+    byId('portrait').hidden = !result;
+    byId('afisha').hidden = program || profile || result;
     byId('program').hidden = !program;
     byId('nav-count').textContent = saved.length;
-    for (const [id, active] of [['nav-saved', program], ['nav-list', !program && !profile]]) {
+    for (const [id, active] of [['nav-saved', program], ['nav-list', !program && !profile && !result]]) {
       if (active) byId(id).setAttribute('aria-current', 'page');
       else byId(id).removeAttribute('aria-current');
     }
-    document.title = 'Ваш выход · ' + (program ? 'Моя программа' : profile ? 'Предпочтения' : 'Афиша');
-    if (program) renderProgram(); else if (!profile) renderList();
+    document.title = 'Ваш выход · ' + (program ? 'Моя программа' : result ? 'Мой зрительский профиль' : profile ? 'Знакомство' : 'Афиша');
+    if (program) renderProgram();
+    else if (profile) showStep();
+    else if (result) renderPortrait();
+    else renderList();
     if (focusId && document.activeElement === document.body) byId(focusId)?.focus({ preventScroll: true });
     clearTimeout(timer);
     if (shows.length) {
@@ -278,22 +339,63 @@
       timer = setTimeout(render, Math.max(1000, Math.min(nextMidnight, shows[0].start) - Date.now() + 10));
     }
   }
+  function navigate() {
+    render();
+    const focus = !byId('profile').hidden ? 'step-title-' + currentStep()
+      : !byId('portrait').hidden ? 'portrait-title' : !byId('program').hidden ? 'program-title' : 'list-title';
+    byId(focus).focus();
+    window.scrollTo(0, 0);
+  }
+  byId('profile-form').addEventListener('change', rememberAnswers);
   byId('profile-form').addEventListener('submit', event => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const step = currentStep();
+    if (step < 2) {
+      rememberAnswers();
+      history.pushState({tasteAnswers: tasteAnswers(), previousStep: step}, '', '#profile-' + (step + 2));
+      navigate();
+      return;
+    }
     sync();
-    state.profile = cleanProfile({ interests: form.getAll('interests'), seen: form.getAll('seen'), week: form.get('week'), duration: form.get('duration') });
+    state.profile = cleanProfile({...state.profile, ...tasteAnswers(), version: 2});
     store();
     byId('period').value = hasPreferences(state.profile) ? 'all' : '30';
     byId('interest').value = '';
     dateChoice.clear();
-    location.hash = 'afisha';
+    location.hash = 'portrait';
     if (!persistent) say('Предпочтения действуют, пока открыта эта страница.');
+  });
+  byId('profile-back').addEventListener('click', () => {
+    const step = currentStep();
+    if (history.state?.previousStep === step - 1) history.back();
+    else location.hash = step === 2 ? 'profile-2' : 'profile';
   });
   byId('skip-profile').addEventListener('click', () => {
     sync();
-    if (!state.profile) { state.profile = cleanProfile({}); store(); }
-    location.hash = 'afisha';
+    const editing = state.profile?.version === 2 && (state.profile.motive || state.profile.interests.length || state.profile.depth);
+    state.profile = cleanProfile({...state.profile, version: 2});
+    store();
+    location.hash = editing ? 'portrait' : 'afisha';
+  });
+  byId('visit-settings').addEventListener('toggle', event => {
+    if (event.currentTarget.open) showVisitSettings();
+  });
+  byId('portrait-open').addEventListener('click', () => {
+    byId('period').value = 'all';
+    byId('interest').value = '';
+  });
+  byId('visit-form').addEventListener('submit', event => {
+    event.preventDefault();
+    sync();
+    const form = new FormData(event.currentTarget);
+    state.profile = cleanProfile({...state.profile, seen: form.getAll('seen'), week: form.get('week'), duration: form.get('duration')});
+    store();
+    if (state.profile.week) byId('period').value = 'all';
+    dateChoice.clear();
+    byId('visit-settings').open = false;
+    render();
+    byId('visit-settings').querySelector('summary').focus();
+    say('Пожелания к выходу сохранены.');
   });
   byId('period').addEventListener('change', render);
   byId('interest').addEventListener('change', render);
@@ -303,11 +405,7 @@
     render();
     if (state.hidden.length) byId('hidden-shows').open = true;
   });
-  window.addEventListener('hashchange', () => {
-    render();
-    byId(location.hash === '#program' ? 'program-title' : !byId('profile').hidden ? 'profile-title' : 'list-title').focus();
-    window.scrollTo(0, 0);
-  });
+  window.addEventListener('hashchange', navigate);
   window.addEventListener('storage', event => { if (!event.key || event.key === storageKey) render(); });
   window.addEventListener('pageshow', render);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });

@@ -74,13 +74,54 @@
     return (card.workTitle || card.title).trim().toLocaleLowerCase('ru').replaceAll('ё', 'е');
   }
 
+  const motives = {
+    feel: ['За впечатлением', 'Хочется, чтобы спектакль остался с вами и потом, когда уже по дороге домой вдруг вспомнится одна сцена.'],
+    understand: ['За кулисы замысла', 'Вам хочется разгадать режиссёрский замысел и поймать момент, когда он становится виден зрителю.'],
+    discuss: ['Разговор после занавеса', 'Вам нравится сравнивать впечатления по дороге из театра, особенно когда одна сцена запомнилась вам и спутнику по-разному.']
+  };
+  const lenses = {
+    music: { detail: 'прислушиваться к музыке и голосам', title: 'Театр на слух', feel: 'Послевкусие музыки', understand: 'Как устроен звук', discuss: 'Разговор о музыке' },
+    space: { detail: 'следить за игрой света и переменами на сцене', title: 'Взгляд на сцену', feel: 'Образы, которые остаются', understand: 'Как устроена сцена', discuss: 'Одна сцена, два взгляда' },
+    acting: { detail: 'ловить паузы и жесты актёров', title: 'Внимание к актёру', feel: 'Вслед за героем', understand: 'Как рождается роль', discuss: 'Разговор о героях' }
+  };
+  const list = new Intl.ListFormat('ru', { type: 'conjunction' });
+
+  function portrait(profile) {
+    const motive = Object.hasOwn(motives, profile?.motive) ? profile.motive : '';
+    const selected = Object.keys(lenses).filter(key => Array.isArray(profile?.interests) && profile.interests.includes(key));
+    if (!motive && !selected.length) {
+      return { title: 'Открытый выбор', description: 'Пока можно присмотреться к разным спектаклям. Если какой-то способ смотреть вам ближе, отметьте его в профиле.' };
+    }
+    let title = motive ? motives[motive][0] : 'Несколько точек зрения';
+    if (selected.length === 1) title = lenses[selected[0]][motive || 'title'];
+    const description = motive ? [motives[motive][1]] : [];
+    if (selected.length) {
+      const details = list.format(selected.map(key => lenses[key].detail));
+      description.push('В зале вам интересно ' + details + '.');
+    }
+    return { title, description: description.join(' ') };
+  }
+
+  // Каждая подсказка опирается на заметку к этой постановке в редакционном каталоге.
+  const motiveNotes = {
+    'novaya-opera-onegin': { feel: 'В арии Гремина послушайте, как меняется его признание, когда вступает хор генералов.' },
+    'lenkom-sad': { understand: 'Движущаяся стена усадьбы помогает проследить, как художник вмешивается в семейный спор.', discuss: 'После сцены с Лопахиным можно сравнить, кто услышал в предложении вырубить сад заботу о хозяевах.' },
+    'fomenko-sad': { feel: 'В спектакле звучит старая запись романса. Можно поймать момент, когда музыка меняет ваше отношение к героям.' },
+    'fomenko-egipet': { understand: 'В подготовке разобрано, как Фоменко соединил пушкинские наброски со строками Брюсова.' },
+    'sovremennik-pigmalion': { discuss: 'Сравните со спутником, по какому жесту каждый из вас узнаёт Элизу, даже когда она молчит.' }
+  };
+
   function matchProfile(card, dates, interests, profile) {
     const weekShow = profile?.week ? dates.find(show => weekOf(show.date) === profile.week) : null;
     const themes = interests.filter(theme => profile?.interests?.includes(theme));
     const duration = Number.isSafeInteger(card.prepDurationMinutes) && card.prepDurationMinutes > 0 &&
       card.prepDurationMinutes <= Number(profile?.duration);
-    return { weekShow, themes, duration, score: Number(Boolean(weekShow)) + Number(themes.length > 0) + Number(duration) };
+    const notes = Object.hasOwn(motiveNotes, card.id) ? motiveNotes[card.id] : null;
+    const motiveReason = notes && Object.hasOwn(notes, profile?.motive) ? notes[profile.motive] : '';
+    // Тематическое совпадение весит больше мотива, мотив — больше двух бытовых совпадений.
+    const score = themes.length * 6 + (motiveReason ? 3 : 0) + Number(Boolean(weekShow)) + Number(duration);
+    return { weekShow, themes, duration, motiveReason, score };
   }
 
-  globalThis.programLogic = { futureShows, conflict, restoreIds, endOfPeriod, weekOf, workKey, matchProfile };
+  globalThis.programLogic = { futureShows, conflict, restoreIds, endOfPeriod, weekOf, workKey, matchProfile, portrait };
 })();

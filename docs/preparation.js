@@ -6,6 +6,9 @@
   if (origin === 'program') {
     back.href = 'index.html#program';
     back.textContent = 'В мою программу';
+  } else if (origin === 'portrait') {
+    back.href = 'index.html#portrait';
+    back.textContent = 'К моему профилю';
   }
   const byId = id => document.getElementById(id);
   const select = byId('production');
@@ -39,6 +42,34 @@
     return (clause ? clause[1] : prefix).replace(/[,;:–—]+$/u, '') + '…';
   }
 
+  function readingProfile() {
+    try { return JSON.parse(localStorage.getItem('vash-vykhod.program.v1'))?.profile || {}; }
+    catch { return {}; }
+  }
+
+  let readingOverride = null;
+  const depthButton = byId('reading-depth');
+  function setReadingDepth(expanded) {
+    byId('paragraphs').querySelectorAll('[data-extra]').forEach(node => { node.hidden = !expanded; });
+    depthButton.setAttribute('aria-expanded', String(expanded));
+    depthButton.textContent = expanded ? 'Оставить одну подсказку' : 'Прочитать подробнее';
+  }
+  depthButton.addEventListener('click', () => {
+    readingOverride = depthButton.getAttribute('aria-expanded') !== 'true';
+    setReadingDepth(readingOverride);
+  });
+
+  function shortParagraph(paragraphs, interests) {
+    if (!Array.isArray(interests) || !interests.length) return 0;
+    const cues = {
+      music: /(?:ари[яиью]|польк[ауи]|романс|оркестр|мужской хор)/iu,
+      space: /(?:стена усадьбы|сценограф|декораци|освещени[ея]|пространств[оа] сцены)/iu,
+      acting: /(?:выражение лица|простой жест|сценической импровизаци|произносит речь|разговор стоит поймать)/iu
+    };
+    const index = paragraphs.findIndex(p => interests.some(interest => Object.hasOwn(cues, interest) && cues[interest].test(p)));
+    return Math.max(index, 0);
+  }
+
   function drawText() {
     const text = draft?.id === selected.id ? draft : selected;
     const generated = text === draft || selected.autoStatus === 'draft';
@@ -51,13 +82,18 @@
     byId('reading-title').textContent = pending ? 'Материалы к спектаклю' : 'Перед поднятием занавеса';
     const copy = byId('paragraphs');
     copy.replaceChildren();
+    depthButton.hidden = Boolean(pending) || text.paragraphs.length < 2;
     if (pending) {
       copy.append(element('p', selected.autoStatus === 'needs_sources'
         ? 'Для подготовки не хватило сведений. ' + (selected.autoReason || '')
         : 'Подготовка ещё не написана. Пока можно прочитать, что о постановке рассказывает сам театр.'));
     } else {
+      const profile = readingProfile();
+      const first = shortParagraph(text.paragraphs, profile.interests);
       for (const [index, paragraph] of text.paragraphs.entries()) {
-        copy.append(element('p', paragraph));
+        const part = element('p', paragraph);
+        part.toggleAttribute('data-extra', index !== first);
+        copy.append(part);
         if (!generated) continue;
         const refs = text.evidence?.[index + 1];
         if (!Array.isArray(refs)) continue;
@@ -68,8 +104,12 @@
             links.append(sourceLink(source));
           }
         }
-        if (links.childElementCount) copy.append(links);
+        if (links.childElementCount) {
+          links.toggleAttribute('data-extra', index !== first);
+          copy.append(links);
+        }
       }
+      setReadingDepth(readingOverride ?? (profile.depth !== 'brief'));
     }
     byId('source-panel').open = Boolean(pending);
     byId('restore').hidden = text !== draft;
@@ -86,9 +126,10 @@
     const dates = window.programLogic.futureShows([selected], 0);
     const visitId = query.get('show');
     let caption;
-    if (origin === 'program' && visitId?.startsWith(selected.id + '@')) {
+    if ((origin === 'program' || origin === 'portrait') && visitId?.startsWith(selected.id + '@')) {
       const visit = dates.find(show => show.id === visitId);
-      caption = visit ? 'Ваш показ · ' + moscowDate.format(visit.start) + ' мск' : 'Дата вашего показа изменилась в афише.';
+      const label = origin === 'program' ? 'Ваш показ' : 'Показ из подборки';
+      caption = visit ? label + ' · ' + moscowDate.format(visit.start) + ' мск' : 'Дата этого показа изменилась в афише.';
     } else {
       caption = dates.filter(show => show.start > Date.now()).slice(0, 2)
         .map(show => moscowDate.format(show.start)).join(' · ');

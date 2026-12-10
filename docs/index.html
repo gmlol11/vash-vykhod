@@ -24,37 +24,66 @@
     </header>
     <main>
       <section id="profile" aria-labelledby="profile-title" hidden>
+        <h1 id="profile-title" class="sr-only" tabindex="-1">Ваш зрительский профиль</h1>
+        <div class="profile-layout">
+          <form id="profile-form" class="profile-form">
+            <div class="profile-progress">
+              <label id="profile-progress" for="profile-meter">Шаг 1 из 3</label>
+              <progress id="profile-meter" max="3" value="1"></progress>
+            </div>
+            <fieldset data-profile-step="0">
+              <legend id="step-title-0" tabindex="-1">Вы выходите из театра. Что делает вечер удачным?</legend>
+              <p class="profile-hint">Выберите близкий ответ или просто перейдите дальше.</p>
+              <div class="scene-choices">
+                <label class="choice"><input type="radio" name="motive" value="feel"><span>Спектакль закончился, а я всё ещё переживаю за героев.</span></label>
+                <label class="choice"><input type="radio" name="motive" value="understand"><span>Знакомая история вдруг открылась с другой стороны.</span></label>
+                <label class="choice"><input type="radio" name="motive" value="discuss"><span>Мы всю дорогу домой обсуждаем, кто из героев был прав.</span></label>
+              </div>
+            </fieldset>
+            <fieldset data-profile-step="1" hidden>
+              <legend id="step-title-1" tabindex="-1">Что из этого задержит ваше внимание?</legend>
+              <p class="profile-hint">Можно отметить несколько моментов.</p>
+              <div class="scene-choices" id="profile-interests">
+                <label class="choice"><input type="checkbox" name="interests" value="music"><span>Голос подхватывает мелодию, которую до этого играл оркестр.</span></label>
+                <label class="choice"><input type="checkbox" name="interests" value="space"><span>Меняется свет, и та же комната вдруг кажется чужой.</span></label>
+                <label class="choice"><input type="checkbox" name="interests" value="acting"><span>Актёр делает паузу, и обычная реплика звучит как признание.</span></label>
+              </div>
+            </fieldset>
+            <fieldset data-profile-step="2" hidden>
+              <legend id="step-title-2" tabindex="-1">Что почитаем перед спектаклем?</legend>
+              <div class="scene-choices">
+                <label class="choice"><input type="radio" name="depth" value="brief"><span>Одну деталь, которую интересно будет заметить из зала.</span></label>
+                <label class="choice"><input type="radio" name="depth" value="full"><span>Небольшой рассказ о замысле постановки и о том, как он проявляется на сцене.</span></label>
+              </div>
+            </fieldset>
+            <div class="bill-actions">
+              <button type="button" class="quiet" id="profile-back" hidden>Назад</button>
+              <button type="submit" class="primary" id="profile-next">Далее</button>
+            </div>
+            <button type="button" class="quiet profile-skip" id="skip-profile">Пропустить и открыть афишу</button>
+          </form>
+          <div class="bill-art profile-art"><img src="hero.webp" alt=""></div>
+        </div>
+      </section>
+      <section id="portrait" class="portrait" aria-labelledby="portrait-title" hidden>
         <div class="bill-intro">
           <div class="bill-heading">
-            <p class="eyebrow">Театры Москвы</p>
-            <h1 id="profile-title" tabindex="-1">Какой театр вам ближе?</h1>
-            <p>Отметьте то, что важно именно вам. Подберём показы и подскажем, за чем следить в зале.</p>
+            <p class="eyebrow">Ваш зрительский профиль</p>
+            <h1 id="portrait-title" tabindex="-1"></h1>
+            <p id="portrait-description"></p>
           </div>
           <div class="bill-art"><img src="hero.webp" alt=""></div>
         </div>
-        <form id="profile-form" class="profile-form">
-          <fieldset>
-            <legend>Что вам интереснее замечать со своего места?</legend>
-            <div class="choices" id="profile-interests"></div>
-          </fieldset>
-          <div class="form-grid extras">
-            <label>Когда удобно пойти?
-              <select id="profile-week" name="week"><option value="">Пока без привязки к неделе</option></select>
-            </label>
-            <label>Какой длительности спектакли показать первыми?
-              <select name="duration"><option value="">Любой длительности</option><option value="120">До двух часов</option><option value="180">До трёх часов</option></select>
-            </label>
-          </div>
-          <fieldset>
-            <legend>Какие произведения вы уже видели?</legend>
-            <p class="profile-hint">Уберём из подборки все их постановки.</p>
-            <div class="choices" id="profile-seen"></div>
-          </fieldset>
-          <div class="bill-actions">
-            <button type="submit" class="primary">Показать мою подборку</button>
-            <button type="button" class="quiet" id="skip-profile">Пропустить и открыть афишу</button>
-          </div>
-        </form>
+        <article class="portrait-pick" id="portrait-pick" hidden>
+          <p class="eyebrow">С какого спектакля начать</p>
+          <h2 id="portrait-show"></h2>
+          <p id="portrait-reason"></p>
+          <a id="portrait-preview" href="preparation.html">Заглянуть в подготовку</a>
+        </article>
+        <div class="bill-actions">
+          <a id="portrait-open" class="primary" href="#afisha">Открыть мою афишу</a>
+          <a id="portrait-edit" class="quiet" href="#profile">Изменить ответы</a>
+        </div>
       </section>
       <section id="afisha" aria-labelledby="list-title" hidden>
         <div class="bill-intro">
@@ -62,10 +91,29 @@
             <p class="eyebrow">Театры Москвы</p>
             <h1 id="list-title" tabindex="-1">Куда пойдём?</h1>
             <p id="list-description">Выберите спектакль и сохраните дату в программе. Там же вы найдёте материалы перед визитом.</p>
-            <a href="#profile" id="edit-profile">Настроить подборку</a>
+            <a href="#profile" id="edit-profile">Составить зрительский профиль</a>
           </div>
           <div class="bill-art"><img src="hero.webp" alt=""></div>
         </div>
+        <details class="visit-settings" id="visit-settings">
+          <summary>Спланировать выход</summary>
+          <form id="visit-form">
+            <div class="form-grid extras">
+              <label>Когда удобно пойти?
+                <select id="profile-week" name="week"><option value="">Пока без привязки к неделе</option></select>
+              </label>
+              <label>Какой длительности спектакли показать первыми?
+                <select name="duration"><option value="">Любой длительности</option><option value="120">До двух часов</option><option value="180">До трёх часов</option></select>
+              </label>
+            </div>
+            <fieldset>
+              <legend>Какие произведения вы уже видели?</legend>
+              <p class="profile-hint">Уберём из подборки все их постановки.</p>
+              <div class="choices" id="profile-seen"></div>
+            </fieldset>
+            <button type="submit" class="secondary" id="visit-save">Сохранить пожелания</button>
+          </form>
+        </details>
         <div class="filter-bar">
           <label>Когда удобно
             <select id="period">
