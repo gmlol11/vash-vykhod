@@ -74,7 +74,8 @@ if(document.body.dataset.service==="live"){
     img.loading="lazy"
     img.referrerPolicy="no-referrer"
     img.onerror=()=>{img.onerror=null;img.src="/static/curtain.webp"}
-    img.src=/^https:\/\/media\.ticketland\.ru\/images\//.test(item.poster) ? item.poster : "/static/curtain.webp"
+    const path=/^https:\/\/media\.ticketland\.ru\/images\/420x270\/([\w/-]+\.(?:png|jpe?g))$/.exec(item.poster)
+    img.src=path ? document.body.dataset.posterRoot+path[1] : "/static/curtain.webp"
     return img
   }
   const short = str => str.toLowerCase().replaceAll("ё","е").trim()

@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="{% static 'viewer.css' %}">
   <script defer src="{% static 'viewer/service-client.js' %}"></script>
 </head>
-<body data-service="live">
+<body data-service="live" data-poster-root="{{ poster_root }}">
 <a class="skip" href="#content">Перейти к содержанию</a>
 <header><div class="wrap top">
   <a class="wordmark" href="#welcome" aria-label="Ваш выход, главная">Ваш выход<span>.</span></a>
@@ -47,8 +47,8 @@
           <legend>Какой «Вишнёвый сад» вам ближе?</legend>
           <p>Одна пьеса в двух прочтениях. Выберите то, что вам интереснее, или пропустите вопрос.</p>
           <div class="pair">
-            <label class="choice"><img src="https://media.ticketland.ru/images/420x270/a4/39/a439aa2217ae28d7e35bf3f259662ff8.jpg" loading="lazy" alt=""><span><input type="radio" name="register" value="classic">Ближе к классике</span><small>Марк Захаров, «Ленком». Спор о судьбе усадьбы.</small></label>
-            <label class="choice"><img src="https://media.ticketland.ru/images/420x270/96/7e/967e3c2b877eb11b38489f95695b1a0c.jpeg" loading="lazy" alt=""><span><input type="radio" name="register" value="modern">Новая трактовка</span><small>Иван Поповски, Мастерская Фоменко. Комедия с полькой Шнитке.</small></label>
+            <label class="choice"><img src="{{ poster_root }}a4/39/a439aa2217ae28d7e35bf3f259662ff8.jpg" loading="lazy" alt=""><span><input type="radio" name="register" value="classic">Ближе к классике</span><small>Марк Захаров, «Ленком». Спор о судьбе усадьбы.</small></label>
+            <label class="choice"><img src="{{ poster_root }}96/7e/967e3c2b877eb11b38489f95695b1a0c.jpeg" loading="lazy" alt=""><span><input type="radio" name="register" value="modern">Новая трактовка</span><small>Иван Поповски, Мастерская Фоменко. Комедия с полькой Шнитке.</small></label>
           </div>
           <label class="line"><input type="radio" name="register" value="">Оба варианта интересны</label>
         </fieldset>

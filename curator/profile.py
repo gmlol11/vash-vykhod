@@ -1,4 +1,5 @@
 import json
+import os
 from dataclasses import asdict, dataclass
 from datetime import date
 
@@ -104,7 +105,8 @@ def profile_api(request):
 
 @ensure_csrf_cookie
 def viewer(request):
-    return HttpResponse(render_to_string("viewer.html"))
+    poster_root = "/posters/" if os.getenv("VV_POSTER_CACHE") == "1" else "https://media.ticketland.ru/images/420x270/"
+    return HttpResponse(render_to_string("viewer.html", {"poster_root": poster_root}))
 
 
 def works(request):
