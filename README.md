@@ -23,3 +23,16 @@
 ## Публикация
 
 GitHub Pages раздаёт папку `docs/` из ветки `main`. После обновления проверьте изменения командой `make check` и отправьте коммит в `main`. Изображения афиш загружаются с Ticketland, ссылки на материалы театров приведены в карточках.
+
+## Кабинет куратора
+
+- Python 3.13, PostgreSQL 17. Установить requirements.txt. Указать PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD, DJANGO_SECRET_KEY в окружении. Для локальной статики VV_DEBUG=1.
+- python manage.py migrate, python manage.py createsuperuser, make desk. Открыть /desk/. Группы editor, publisher и administrator назначать через /admin/ отдельным пользователям.
+
+- Резервное копирование в защищённый каталог — `pg_dump -Fc -f snapshot.dump`. Проверка копии в новой пустой базе — `createdb vv_restore && pg_restore --exit-on-error --no-owner -d vv_restore snapshot.dump`. Сверить ID и версии до переключения.
+
+- Задать VV_CATALOG путём к JSON. python manage.py seed_criteria. python manage.py import_catalog "$VV_CATALOG" сверяет пакет. Флаг --apply добавляет отсутствующие ID. Обновления показов проводит отдельная команда синхронизации.
+
+- Афиша — python manage.py sync_ticketland. Использовать эту команду в планировщике после согласования частоты. Локальный предел свежести VV_FEED_TTL_HOURS=24. Обрыв или падение покрытия ниже 65% требует проверки и сохраняет старую афишу.
+
+- [Запуск и проверка пилота](runbooks/curator-pilot.md)

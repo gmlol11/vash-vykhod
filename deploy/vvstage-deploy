@@ -1,0 +1,52 @@
+#!/bin/bash
+set -euo pipefail
+umask 022
+export PATH=/usr/bin:/bin
+export HOME=/var/lib/vvdeploy/cache
+export GIT_TERMINAL_PROMPT=0
+[[ ${SSH_ORIGINAL_COMMAND:-} =~ ^deploy\ ([0-9a-f]{40})$ ]] || exit 64
+rev=${BASH_REMATCH[1]}
+root=/srv/vvstage/app
+repo="$HOME/project.git"
+exec 9>"$HOME/deploy.lock"
+flock -w 120 9
+[[ -d "$repo" ]] || git init --quiet --bare "$repo"
+git --git-dir="$repo" fetch --quiet --no-tags --depth=1 https://github.com/gmlol11/vash-vykhod.git refs/heads/staging/curator
+[[ "$(git --git-dir="$repo" rev-parse FETCH_HEAD)" = "$rev" ]] || { echo 'Outdated commit'; exit 1; }
+release=$(mktemp -d "$root/releases/$rev.XXXXXXXX")
+chmod 755 "$release"
+cd "$release"
+git --git-dir="$repo" archive "$rev" | tar -xf -
+python3 -m venv .venv
+.venv/bin/pip install --disable-pip-version-check -q -r requirements-stage.txt
+export PGDATABASE=vvstage DJANGO_SECRET_KEY="$(openssl rand -hex 48)" PYTHONDONTWRITEBYTECODE=1
+.venv/bin/python manage.py collectstatic --noinput -v 0
+test -s staticfiles/desk.css
+test -s staticfiles/viewer/service-client.js
+node --check docs/service-client.js
+node --check curator/static/matrix.js
+host=$(head -n1 /etc/vvstage-host)
+sudo -n /usr/bin/systemctl start vvstage-backup.service
+previous=$(readlink "$root/current" || :)
+activate() {
+    ln -sfn "$1" "$root/next"
+    mv -Tf "$root/next" "$root/current"
+    sudo -n /usr/bin/systemctl restart vvstage.service
+}
+healthy() {
+    for attempt in {1..20}; do
+        if [ "$(curl --max-time 4 --silent -o /dev/null -w '%{http_code}' "https://$host/desk/")" = 401 ] &&
+           sudo -n /usr/local/sbin/vvstage-health; then return 0; fi
+        sleep 2
+    done
+    return 1
+}
+if ! activate "$release" || ! healthy; then
+    if [[ -d "$previous" && "$previous" == "$root/releases/"* ]]; then
+        activate "$previous"
+    fi
+    echo 'Staging readiness check failed' >&2
+    exit 1
+fi
+printf 'Ready %s\n' "$rev"
+find "$root/releases" -mindepth 1 -maxdepth 1 -type d -mtime +2 ! -path "$release" ! -path "${previous:-$release}" -exec rm -r -- {} +

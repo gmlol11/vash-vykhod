@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% load static %}{% block content %}
+<article class="panel" style="max-width:740px;margin:auto" data-visit="{{ show_id }}"><a href="/#program">← Моя программа</a><h1>Перед визитом</h1><label>Объём чтения<select id="depth"><option value="full">Подробнее</option><option value="short">Коротко</option></select></label><div id="reading" aria-live="polite"></div></article>
+<script src="{% static 'viewer/preparation.js' %}"></script>{% endblock %}

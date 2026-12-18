@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% load static %}{% block content %}
+<a href="/desk/catalog/{{ p.pk }}/">← {{ p.theatre }} / карточка</a><h1>{{ p.title }}</h1><p class="over">Подготовка · {{ p.prep_status }} · редакция {{ d.revision }}</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<div class="grid"><section class="stack"><div class="panel stack"><h2>Источники</h2>
+<form class="stack"><label>Поиск в материалах<input name="q" value="{{ request.GET.q }}"></label><button class="light">Найти</button></form>
+<a href="https://yandex.ru/search/?text={{ p.title|urlencode }}+{{ p.theatre.name|urlencode }}+{{ p.details.director|urlencode }}+интервью" target="_blank" rel="noopener">Искать интервью и рецензии ↗</a>
+{% for s in sources %}<div><a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.author }} ↗</a><p>{{ s.fact }}</p><small>{{ s.checked }} · {{ s.rights }}</small></div>{% empty %}Нет источников{% endfor %}
+<form method="post" class="stack">{% csrf_token %}<label>Адрес источника<input type="url" required name="url"></label><label>Автор или издание<input required name="author"></label><label>Проверенный факт<textarea required name="fact"></textarea></label><label>Права на материал<input name="rights"></label><button name="action" value="source">Добавить источник</button></form></div></section>
+<form method="post" id="draft" class="panel stack">{% csrf_token %}<input name="revision" type="hidden" value="{{ d.revision }}"><h2>Текст подготовки</h2>
+{% for k,label,b in blocks %}<section><label>{{ label }}<textarea name="{{ k }}" data-label="{{ label }}">{{ b.text }}</textarea></label>
+<select aria-label="Источник · {{ label }}" name="src_{{ k }}"><option value="">Требует проверки</option>{% for s in all_sources %}<option value="{{ s.pk }}" {% if s.pk|stringformat:"s" == b.source|stringformat:"s" %}selected{% endif %}>{{ s.author }} · {{ s.fact|truncatechars:30 }}</option>{% endfor %}</select>
+{% if k == 'cast' %}<label>Показ<select name="show"><option value="">Укажите дату</option>{% for s in shows %}<option value="{{ s.pk }}" {% if s.pk|stringformat:"s" == b.show %}selected{% endif %}>{{ s.start }}</option>{% endfor %}</select></label><label>Исполнитель<input name="artist" value="{{ b.artist }}"></label>{% endif %}</section>{% endfor %}
+<div class="row"><button name="action" value="draft">Сохранить</button><button class="light" name="action" value="review">На проверку</button><button class="light" name="action" value="suggest">Сохранить и предложить текст с ИИ</button></div></form>
+<div class="stack">{% include 'prep_versions.html' %}<section class="panel"><div class="over">Предпросмотр для зрителя</div><h2>{{ p.title }}</h2>
+<select id="depth" aria-label="Объём"><option value="full">Подробнее</option><option value="short">Коротко</option></select>
+<select id="interest" aria-label="Интерес"><option value="">Основа</option><option value="acting">Актёры</option><option value="music">Музыка</option><option value="space">Пространство</option></select>
+<div id="preview"></div></section>
+{% if suggestions != None %}<section class="panel"><h2>Предложения</h2>{% for s in suggestions %}<div><p>{{ s.text }}</p><button class="accept" data-src="{{ s.source }}">В наблюдения</button> <button class="discard light">Отклонить</button></div>{% empty %}Нет предложений. Проверьте привязки к источникам и настройки ИИ. Черновик сохранён.{% endfor %}</section>{% endif %}
+</div></div><script src="{% static 'editor.js' %}"></script>{% endblock %}

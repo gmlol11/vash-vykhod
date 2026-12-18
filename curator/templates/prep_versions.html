@@ -1,0 +1,5 @@
+<section class="panel stack"><h2>Публикация</h2>
+{% if publisher %}<form action="publish/" method="post" class="stack">{% csrf_token %}<input type="hidden" name="revision" value="{{ d.revision }}">
+<label><input required type="checkbox" name="facts"> Факты и состав проверены</label><label><input required type="checkbox" name="rights"> Права на материалы проверены</label><label><input required type="checkbox" name="spoilers"> Спойлеров нет</label>
+<label>Версия<select name="version"><option value="">Последний сохранённый черновик</option>{% for v in p.versions.all %}<option value="{{ v.pk }}">Вернуть № {{ v.pk }} · {{ v.at }}</option>{% endfor %}</select></label><button>Опубликовать выбранную версию</button></form>{% endif %}
+{% for v in p.versions.all reversed %}<details><summary>№ {{ v.pk }} · {{ v.at }} · {{ v.actor }}</summary>{% for b in v.blocks %}<p>{{ b.text }}</p>{% endfor %}</details>{% endfor %}</section>

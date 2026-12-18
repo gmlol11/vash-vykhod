@@ -1,0 +1,35 @@
+name: Deploy curator staging
+on:
+  push:
+    branches: [staging/curator]
+permissions: {}
+concurrency:
+  group: vv-curator-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Deploy exact staging commit
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.VV_STAGE_DEPLOY_KEY }}
+          HOST_KEY: ${{ secrets.VV_STAGE_HOSTKEY }}
+          SERVER: ${{ secrets.VV_STAGE_SERVER }}
+          DOMAIN: ${{ secrets.VV_STAGE_DOMAIN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf -- "$dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$dir/key"
+          printf '%s\n' "$HOST_KEY" > "$dir/known_hosts"
+          unset SSH_KEY HOST_KEY
+          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
+            -i "$dir/key" "vvdeploy@$SERVER" "deploy $GITHUB_SHA"
+          for path in / /desk/ /api/works/ /static/desk.css; do
+            test "$(curl --silent --show-error --max-time 12 -o /dev/null -w '%{http_code}' "https://$DOMAIN$path")" = 401
+          done

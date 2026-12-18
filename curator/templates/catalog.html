@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% block content %}
+<div class="over">Репертуар / {{ page.paginator.count }} постановок</div>
+<div class="row"><h1>Каталог спектаклей</h1><a href="/desk/matrix/?{{ query }}" class="button">Матрица</a><a class="button light" href="export/?{{ query }}">Скачать CSV</a></div>
+<div class="stack">
+<details class="panel"><summary>Добавить постановку</summary><form method="post" class="row">{% csrf_token %}<label>Название<input name="title" required></label><label>Театр<input name="theatre" required></label><button>Добавить</button></form></details>
+<form class="panel stack">
+<div class="grid"><label>Поиск<input type="search" name="q" placeholder="Название, театр, режиссёр или ID" value="{{ f.q }}"></label>
+<label>Театр<select name="theatre"><option value="">Все театры</option>{% for t in theatres %}<option value="{{ t.pk }}" {% if f.theatre == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+<label>Ticketland<select name="status"><option value="">Все статусы</option>{% for st in statuses %}<option {% if f.status == st %}selected{% endif %}>{{ st }}</option>{% endfor %}</select></label>
+<label>Порядок<select name="sort"><option value="">По названию</option><option value="theatre">По театру</option><option value="date">Ближайшие</option><option value="price">По цене</option></select></label></div>
+<details><summary>Возраст, даты, критерии и другие фильтры</summary>
+<div class="grid"><label>Сцена<input name="stage" value="{{ f.stage }}"></label><label>Возраст зрителя<input type="number" name="age" value="{{ f.age }}"></label>
+<label>До минут<input type="number" name="minutes" value="{{ f.minutes }}"></label><label>Цена до, ₽<input type="number" name="price" value="{{ f.price }}"></label>
+<label>С даты<input name="from" type="date" value="{{ f.from }}"></label><label>По дату<input name="to" type="date" value="{{ f.to }}"></label>
+<label>Показы<select name="shows"><option value="">Все</option><option value="fresh">Доступные</option><option value="stale">Устарели</option><option value="none">Без показов</option><option value="yes">Есть будущие</option></select></label>
+<label>Подготовка<select name="prep"><option value="">Любая</option><option>Нет текста</option><option>Черновик</option><option>На проверке</option><option>Опубликовано</option></select></label>
+<label>Публикация<select name="pub"><option value="">Любая</option><option value="yes">Опубликовано</option><option value="no">В работе</option></select></label>
+<label>Возрастная маркировка<select name="age_check"><option value="">Любая</option><option>Расхождение</option><option>Дополнить</option></select></label>
+<label>Предложение<select name="mark"><option value="">Все</option><option>Да</option><option>Нет</option><option>Проверить</option><option>Н/д</option></select></label>
+<label>Критерии<select name="mode"><option value="">Хотя бы один</option><option value="all">Все выбранные</option></select></label></div>
+<div class="row">{% for k,v in codes.items %}<label><input type="checkbox" name="code" value="{{ k }}" {% if k in selected %}checked{% endif %}>{{ v }}</label>{% endfor %}
+<label><input name="without" type="checkbox" value="1" {% if f.without %}checked{% endif %}>Без подтверждений</label><label><input type="checkbox" name="archive" value="1" {% if f.archive %}checked{% endif %}>Архив</label></div></details>
+<div class="row"><button>Применить</button><a href="?">Сбросить</a><a href="?status=На+сверке">Сверить Ticketland</a><a href="?age_check=Расхождение">Конфликт возраста</a><a href="?shows=yes&without=1">Без разметки</a></div></form>
+<div class="scroll"><table><thead><tr><th>Название / театр</th><th>Возраст</th><th>Ticketland</th><th>Ближайший показ</th><th>Цена от</th><th>Подготовка</th><th>Действие</th></tr></thead><tbody>
+{% for p in page %}<tr id="p-{{ p.pk }}"><td><a href="/desk/catalog/{{ p.pk }}/?back={{ request.get_full_path|urlencode }}%23p-{{ p.pk }}"><strong>{{ p.title }}</strong></a><br><small>{{ p.theatre }} · {{ p.pk }}</small></td><td>{{ p.age|default_if_none:"—" }}+</td><td><span class="pill">{{ p.link.status }}</span><br>{{ p.upcoming }} показов</td><td>{{ p.nearest|date:"d.m.Y H:i"|default:"—" }}</td><td>{{ p.price_from|default_if_none:"—" }}</td><td>{{ p.prep_status }}</td><td><form method="post">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><input type="hidden" name="pid" value="{{ p.pk }}"><button class="light" name="archive" value="{% if p.archived %}0{% else %}1{% endif %}">{% if p.archived %}Вернуть{% else %}В архив{% endif %}</button></form></td></tr>
+{% empty %}<tr><td colspan="7">Подходящих постановок нет. <a href="?">Сбросить фильтры</a></td></tr>{% endfor %}</tbody></table></div>
+<div class="row">{% if page.has_previous %}<a href="?{{ query }}&page={{ page.previous_page_number }}">← Назад</a>{% endif %}{{ page.number }} из {{ page.paginator.num_pages }}{% if page.has_next %}<a href="?{{ query }}&page={{ page.next_page_number }}">Дальше →</a>{% endif %}</div></div>
+{% load static %}<script src="{% static 'catalog.js' %}"></script>{% endblock %}

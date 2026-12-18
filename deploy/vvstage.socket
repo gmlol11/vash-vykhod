@@ -1,0 +1,12 @@
+[Unit]
+Description=Curator pilot socket for nginx
+
+[Socket]
+ListenStream=/run/vvstage-web.sock
+SocketUser=www-data
+SocketGroup=www-data
+SocketMode=0600
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target

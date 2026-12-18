@@ -6,3 +6,12 @@
 __pycache__/
 .venv/
 *.py[cod]
+
+.local/
+.venv/
+.env
+.superpowers/
+__pycache__/
+*.py[cod]
+
+/staticfiles/

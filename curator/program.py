@@ -1,0 +1,151 @@
+import json
+from datetime import datetime, timedelta
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods
+
+from .card import Conflict
+from .eligibility import eligible, make_snapshot
+from .models import Event, Program, Run, Show
+from .profile import Profile
+from .ranking import owner, recommend
+
+
+def track_event(run_id, kind, show_id):
+    Event.objects.get_or_create(run_id=run_id, kind=kind, show_id=show_id)
+
+
+def conflict(a, b):
+    if a["work"] == b["work"]:
+        return True
+    x, y = sorted([a, b], key=lambda s: s["start"])
+    first = datetime.fromisoformat(x["start"])
+    second = datetime.fromisoformat(y["start"])
+    return (
+        first.date() == second.date()
+        or first + timedelta(minutes=x["minutes"] or 0) > second
+    )
+
+
+def choices(program, profile, snapshot):
+    selected = [s for s in snapshot.shows if s["id"] in program.chosen]
+    snapshot.shows = [
+        s for s in snapshot.shows if not any(conflict(s, t) for t in selected)
+    ]
+    return recommend(profile, snapshot, program.run.rules)
+
+
+def suggest_additions(program, profile):
+    return choices(program, profile, make_snapshot(timezone.now()))
+
+
+def offered(items):
+    return {d["id"] for item in items for d in item["dates"]}
+
+
+@transaction.atomic
+def save_program(owner, run_id, chosen, additions, preview=False):
+    if (
+        not isinstance(chosen, list)
+        or not isinstance(additions, list)
+        or len(chosen) not in [1, 2]
+        or len(additions) > 2
+    ):
+        raise ValueError("Выберите один или два вечера")
+    ids = chosen + additions
+    if not all(isinstance(s, str) and s.isdigit() and len(s) <= 15 for s in ids):
+        raise ValueError("Проверьте даты")
+    run = get_object_or_404(
+        Run.objects.select_for_update(), pk=run_id, owner=owner, preview=False
+    )
+    if not set(chosen) <= offered(run.result["public_items"]):
+        raise Conflict
+    list(Show.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
+    profile = Profile(**run.profile)
+    snapshot = make_snapshot(timezone.now())
+    valid = {s["id"]: s for s in eligible(profile, snapshot).matches}
+    original = {s["id"]: s for s in run.snapshot["shows"]}
+    for index, key in enumerate(ids):
+        if (
+            key not in valid
+            or key not in original
+            or valid[key]["start"] != original[key]["start"]
+            or any(conflict(valid[key], valid[k]) for k in ids[:index])
+        ):
+            raise Conflict
+    program = Program(owner=owner, chosen=chosen, additions=additions, run=run)
+    options = choices(program, profile, snapshot).public_items
+    if preview:
+        return options
+    if not set(additions) <= offered(options):
+        raise Conflict
+    program, _ = Program.objects.update_or_create(
+        owner=owner, defaults={"run": run, "chosen": chosen, "additions": additions}
+    )
+    for key in ids:
+        track_event(run.pk, "chosen" if key in chosen else "addition", key)
+    return program
+
+
+def public_program(program):
+    profile = Profile(**program.run.profile)
+    current = {
+        s["id"]: s for s in eligible(profile, make_snapshot(timezone.now())).matches
+    }
+    old = {s["id"]: s for s in program.run.snapshot["shows"]}
+    result = {
+        "chosen": program.chosen,
+        "additions": program.additions,
+        "unavailable": [],
+        "shows": [],
+    }
+    for key in program.chosen + program.additions:
+        s = old[key]
+        available = key in current and s["start"] == current[key]["start"]
+        if not available:
+            result["unavailable"].append(key)
+        result["shows"].append(
+            {
+                "id": key,
+                "title": s["title"],
+                "theatre": s["theatre"],
+                "start": s["start"],
+                "url": current[key]["url"] if available else "",
+                "depth": profile.depth,
+                "interests": profile.interests,
+            }
+        )
+    return result
+
+
+@require_http_methods(["GET", "POST"])
+def program_api(request):
+    visitor = owner(request)
+    try:
+        if request.method == "POST":
+            f = json.loads(request.body)
+            preview = f.get("preview") is True
+            response = save_program(
+                visitor, f["run_id"], f["chosen"], f.get("additions", []), preview
+            )
+            if preview:
+                return JsonResponse({"items": response})
+            program = response
+        else:
+            program = get_object_or_404(Program, owner=visitor)
+        return JsonResponse(public_program(program))
+    except (ValueError, TypeError, KeyError, AttributeError, ValidationError):
+        return JsonResponse(
+            {"error": "Проверьте выбор и идентификатор подбора"}, status=400
+        )
+    except Conflict:
+        return JsonResponse(
+            {
+                "error": "Показы пересекаются, повторяют пьесу или недоступны. Выберите другие даты."
+            },
+            status=409,
+        )

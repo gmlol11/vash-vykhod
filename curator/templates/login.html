@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% block content %}
+<section class="login"><div class="over">Редакция / доступ</div><h1>Вход в кабинет</h1>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>Войти</button></form></section>{% endblock %}

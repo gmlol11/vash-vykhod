@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /var/backups/vvstage
+file="vvstage-$(date -u +%Y%m%d-%H%M%S).dump"
+tmp=$(mktemp .backup.XXXXXXXX)
+trap 'rm -f -- "$tmp"' EXIT
+runuser -u postgres -- pg_dump --no-owner --no-acl -Fc vvstage > "$tmp"
+pg_restore --list "$tmp" >/dev/null
+test -s "$tmp"
+mv -- "$tmp" "$file"
+find . -maxdepth 1 -type f -name 'vvstage-????????-??????.dump' -mtime +13 -delete

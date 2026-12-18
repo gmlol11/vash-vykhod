@@ -1,0 +1,8 @@
+{% load static %}<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Куратор{% endblock %} · Ваш выход</title><link rel="stylesheet" href="{% static 'desk.css' %}"></head>
+<body><header><a class="brand" href="/desk/">Ваш выход<span> / куратор</span></a>
+{% if user.is_authenticated %}<nav><a href="/desk/">Обзор</a><a href="/desk/catalog/">Каталог</a><a href="/desk/sync/">Ticketland</a><a href="/desk/matrix/">Матрица</a><a href="/desk/recommendations/">Подбор</a></nav>
+<form method="post" action="/desk/logout/">{% csrf_token %}<button class="light">Выйти</button></form>{% endif %}</header>
+<main>{% for m in messages %}<p role="status" class="notice">{{ m }}</p>{% endfor %}
+{% block content %}<h1>Рабочее место куратора</h1>{% endblock %}</main></body></html>

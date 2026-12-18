@@ -1,0 +1,14 @@
+[Unit]
+Description=Daily backup of vvstage only
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vvstage-backup
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/backups/vvstage
+UMask=0077
+Nice=10
+TimeoutStartSec=180

@@ -1,0 +1,5 @@
+<form method="post" class="panel stack">{% csrf_token %}<h2>Правила · версия {{ live.pk }}</h2>
+{% if run %}<input type="hidden" name="run" value="{{ run.pk }}">{% endif %}
+<div class="grid"><label>Группа<input type="number" min="0" max="10" name="group" value="{{ weights.group|default_if_none:live.weights.group|default:live.weights.group }}"></label><label>Мотив<input type="number" min="0" max="10" name="motive" value="{{ live.weights.motive }}"></label><label>Интерес<input type="number" min="0" max="10" name="interest" value="{{ live.weights.interest }}"></label></div>
+<div class="row">{% if run %}<button>Сравнить на этом запросе</button>{% endif %}{% if publisher %}<button name="action" value="publish" class="light">Опубликовать веса</button>{% endif %}</div>
+{% if publisher %}<details><summary>Предыдущие версии</summary><select name="version" aria-label="Версия правил">{% for v in versions %}<option value="{{ v.pk }}">№ {{ v.pk }} · {{ v.at }} · {{ v.weights.group }} / {{ v.weights.motive }} / {{ v.weights.interest }}</option>{% endfor %}</select><button name="action" value="rollback">Вернуть версию</button></details>{% endif %}</form>

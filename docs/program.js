@@ -1,3 +1,4 @@
+if (document.body.dataset.service !== "live") {
 (() => {
   const { futureShows, conflict, restoreIds, endOfPeriod, weekOf, workKey, matchProfile, portrait, shortList, curate } = window.programLogic;
   const cards = window.prepContent;
@@ -567,3 +568,4 @@
   if (hasPreferences(state.profile)) byId('period').value = 'all';
   render();
 })();
+}

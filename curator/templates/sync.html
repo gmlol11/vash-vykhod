@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block content %}
+<div class="over">Поставщик / Ticketland</div><h1>Обновление афиши</h1>
+<form method="post">{% csrf_token %}<button>Обновить из Ticketland</button></form>
+<p>Показы без свежего подтверждения исключаются из новых предложений. Обновление может занять несколько минут.</p>
+{% for run in runs %}<p class="panel">{{ run.at }} · {% if run.after.applied %}Показов {{ run.after.count }}, новых {{ run.after.created }}{% else %}{{ run.after.reason }}{% endif %}</p>{% empty %}<p>Обновлений после импорта пока нет.</p>{% endfor %}{% endblock %}

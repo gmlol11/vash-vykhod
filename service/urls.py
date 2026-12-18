@@ -1,0 +1,66 @@
+from django.contrib import admin
+from django.contrib.auth.views import LoginView, LogoutView
+from django.urls import path
+
+from curator.dashboard import dashboard, shows
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("desk/login/", LoginView.as_view(template_name="login.html")),
+    path("desk/logout/", LogoutView.as_view()),
+    path("desk/", dashboard),
+    path("desk/shows/", shows),
+]
+
+from curator.ticketland import sync_view
+
+urlpatterns += [path("desk/sync/", sync_view)]
+
+from curator.catalog import catalog
+
+urlpatterns += [
+    path("desk/catalog/", catalog),
+    path("desk/catalog/export/", catalog, {"export": True}),
+]
+
+from curator.card import card
+
+urlpatterns += [path("desk/catalog/<str:pid>/", card)]
+
+from curator.matrix import matrix
+
+urlpatterns += [path("desk/matrix/", matrix)]
+
+from curator.editor import editor
+
+urlpatterns += [path("desk/prep/<str:pid>/", editor)]
+from curator.publication import prep_api, public_page, release_view
+
+urlpatterns += [
+    path("desk/prep/<str:pid>/publish/", release_view),
+    path("api/shows/<int:show_id>/prep/", prep_api),
+    path("visit/<int:show_id>/", public_page),
+]
+from curator.profile import profile_api, viewer, works
+
+urlpatterns += [
+    path("", viewer),
+    path("api/profile/", profile_api),
+    path("api/works/", works),
+]
+
+from curator.ranking import recommendations
+
+urlpatterns += [path("api/recommendations/", recommendations)]
+
+from curator.program import program_api
+
+urlpatterns += [path("api/program/", program_api)]
+
+from curator.replay import panel
+
+urlpatterns += [path("desk/recommendations/", panel)]
+
+from curator.card import update_cast
+
+urlpatterns += [path("desk/catalog/<str:pid>/cast/", update_cast)]

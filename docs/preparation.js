@@ -1,3 +1,21 @@
+if (document.querySelector("[data-visit]")) {
+  const root=document.querySelector("[data-visit]"), out=document.querySelector("#reading"), depth=document.querySelector("#depth")
+  const params=new URLSearchParams(location.search)
+  depth.value=params.get("depth")==="short"?"short":"full"
+  async function loadVisit(){
+    params.set("depth",depth.value)
+    try {
+      const response=await fetch("/api/shows/"+root.dataset.visit+"/prep/?"+params)
+      if(!response.ok)throw Error()
+      const data=await response.json()
+      root.querySelector("h1").textContent=data.title
+      out.textContent=data.blocks.length?"":"Подготовка в работе"
+      for(const block of data.blocks){const h=document.createElement("h2"),p=document.createElement("p");h.textContent=block.label;p.textContent=block.text;out.append(h,p)}
+      for(const link of data.links){const a=document.createElement("a");a.href=link;a.textContent="Материалы театра";out.append(a)}
+    }catch{out.textContent="Материал пока недоступен."}
+  }
+  depth.onchange=loadVisit;loadVisit()
+} else {
 (() => {
   const cards = window.prepContent;
   const query = new URLSearchParams(location.search);
@@ -202,3 +220,4 @@
   });
   displayCard();
 })();
+}

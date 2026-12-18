@@ -104,3 +104,7 @@
   .saved-item { grid-template-columns: 1fr; gap: .3rem; }
   .saved-date { font-size: 1rem; }
 }
+.visit-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px;margin:18px 0}.visit-grid label{display:grid;gap:6px;font-size:15px}.visit-grid input,.visit-grid select{display:block;width:100%;padding:10px;border:1px solid #98998b;border-radius:8px;background:#fff;color:#212621;font:inherit}.visit-options{padding:18px 0}body[data-service] [hidden]{display:none!important}
+.live-card{padding:24px;border:1px solid #dcd7ce;border-radius:16px;background:#fff;color:#302921;display:grid;align-content:start;gap:12px;min-width:0}.live-card h2,.live-card p{margin:0}.live-card select,.live-card button,body[data-service] #program button{font:inherit;border:1px solid #a49182;border-radius:8px;padding:12px;max-width:100%;background:#faf7ed;color:#361b19}.live-card button,body[data-service] #program button{cursor:pointer;background:#702c30;color:#fff}
+
+body[data-service] .curation-group:has(.live-card),body[data-service] #own-picks{display:block}

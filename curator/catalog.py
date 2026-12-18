@@ -1,0 +1,250 @@
+import csv
+from datetime import date, timedelta
+from uuid import uuid4
+
+from django.conf import settings
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import Count, Min, Q, TextField, Value
+from django.db.models.functions import Lower, Replace
+from django.http import HttpResponse, HttpResponseBadRequest
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
+
+from .access import desk
+from .criteria import CODES
+from .models import (
+    Assessment,
+    Change,
+    Criterion,
+    Production,
+    Show,
+    SourceLink,
+    Theatre,
+    Work,
+)
+
+
+def number(v, limit=10000000):
+    return (
+        int(v)
+        if v and str(v).isdigit() and len(str(v)) < 10 and int(v) <= limit
+        else None
+    )
+
+
+def back(request):
+    dest = request.POST.get("back") or request.GET.get("back", "")
+    return (
+        dest
+        if dest.startswith("/desk/")
+        and url_has_allowed_host_and_scheme(dest, {request.get_host()})
+        else "/desk/catalog/"
+    )
+
+
+def show_filter(f, now):
+    q = Q(active=True, start__gt=now, production__link__confirmed=True)
+    for k, op in [("from", "start__date__gte"), ("to", "start__date__lte")]:
+        if f.get(k):
+            try:
+                q &= Q(**{op: date.fromisoformat(f[k])})
+            except ValueError:
+                return Q(pk__in=[])
+    if number(f.get("price")) is not None:
+        q &= Q(low__lte=int(f["price"]))
+    if f.get("shows") == "fresh":
+        q &= Q(
+            tickets__gt=0,
+            checked__gte=now - timedelta(hours=settings.FEED_TTL),
+            checked__lte=now,
+        )
+    if f.get("shows") == "stale":
+        q &= Q(checked__lt=now - timedelta(hours=settings.FEED_TTL))
+    return q
+
+
+def select_catalog(filters, now, *, summary=False):
+    f = filters
+    qs = Production.objects.select_related("work", "theatre", "link").filter(
+        archived=f.get("archive") == "1"
+    )
+    if query := f.get("q", "").strip():
+        match = Q()
+        for i, k in enumerate(
+            [
+                "id",
+                "title",
+                "work__author",
+                "theatre__name",
+                "details__director",
+                "stage",
+            ]
+        ):
+            alias = "term" + str(i)
+            from django.db.models.fields.json import KT
+
+            qs = qs.alias(
+                **{
+                    alias: Replace(
+                        Lower(KT(k) if k.startswith("details") else k),
+                        Value("ё"),
+                        Value("е"),
+                        output_field=TextField(),
+                    )
+                }
+            )
+            match |= Q(**{alias + "__contains": query.lower().replace("ё", "е")})
+        qs = qs.filter(match)
+    for k, op in [
+        ("theatre", "theatre_id"),
+        ("age", "age__lte"),
+        ("minutes", "minutes__lte"),
+    ]:
+        if number(f.get(k)) is not None:
+            qs = qs.filter(**{op: int(f[k])})
+    if f.get("stage"):
+        qs = qs.filter(stage__icontains=f["stage"])
+    if f.get("status"):
+        qs = qs.filter(link__status=f["status"])
+    if f.get("age_check"):
+        qs = qs.filter(age_check=f["age_check"])
+    if f.get("pub") == "yes":
+        qs = qs.exclude(published={})
+    if f.get("pub") == "no":
+        qs = qs.filter(published={})
+    if f.get("prep"):
+        qs = qs.filter(prep_status=f["prep"])
+    if f.get("mark"):
+        qs = qs.filter(assessments__proposed=f["mark"], assessments__decision={})
+    if f.get("without") == "1":
+        qs = qs.exclude(assessments__published__status="Да")
+    codes = f.getlist("code") if hasattr(f, "getlist") else f.get("code", [])
+    for subset in (
+        [[x] for x in codes] if f.get("mode") == "all" else [codes] if codes else []
+    ):
+        qs = qs.filter(
+            assessments__criterion_id__in=subset, assessments__published__status="Да"
+        )
+    dates = Show.objects.filter(show_filter(f, now))
+    if any(f.get(k) for k in ("from", "to", "shows", "price")):
+        qs = (
+            qs.filter(id__in=dates.values("production_id"))
+            if f.get("shows") != "none"
+            else qs.exclude(id__in=dates.values("production_id"))
+        )
+    if summary:
+        return qs.order_by().distinct()
+    active = Q(shows__pk__in=dates.values("pk"))
+    return (
+        qs.annotate(
+            upcoming=Count("shows", distinct=True, filter=active),
+            nearest=Min("shows__start", filter=active),
+            price_from=Min("shows__low", filter=active),
+        )
+        .order_by(
+            {"date": "nearest", "theatre": "theatre__name", "price": "price_from"}.get(
+                f.get("sort"), "title"
+            ),
+            "id",
+        )
+        .distinct()
+    )
+
+
+@desk()
+def catalog(request, export=False):
+    if request.method == "POST":
+        return mutate(request)
+    rows = select_catalog(request.GET, timezone.now())
+    if export:
+        response = HttpResponse(
+            content_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=catalog.csv"},
+        )
+        response.write("\ufeff")
+        writer = csv.writer(response)
+        writer.writerow(
+            [
+                "ID",
+                "Постановка",
+                "Театр",
+                "Минуты",
+                "Возраст",
+                "Ticketland",
+                "Показов",
+                "Цена от",
+                "Подготовка",
+            ]
+        )
+        for p in rows:
+            writer.writerow(
+                [
+                    ("'" + str(v))
+                    if str(v).lstrip().startswith(("=", "+", "-", "@"))
+                    else v
+                    for v in (
+                        p.pk,
+                        p.title,
+                        p.theatre.name,
+                        p.minutes,
+                        p.age,
+                        p.link.status,
+                        p.upcoming,
+                        p.price_from,
+                        p.prep_status,
+                    )
+                ]
+            )
+        return response
+    page = Paginator(rows, 30).get_page(request.GET.get("page"))
+    params = request.GET.copy()
+    params.pop("page", None)
+    return render(
+        request,
+        "catalog.html",
+        dict(
+            page=page,
+            f=request.GET,
+            query=params.urlencode(),
+            theatres=Theatre.objects.order_by("name"),
+            codes=CODES,
+            selected=request.GET.getlist("code"),
+            statuses=["XML", "Карточка", "На сверке", "Не найдено"],
+        ),
+    )
+
+
+@desk("edit")
+@transaction.atomic
+def mutate(request):
+    f = request.POST
+    if f.get("pid"):
+        p = get_object_or_404(Production.objects.select_for_update(), pk=f["pid"])
+        p.archived = f.get("archive") == "1"
+        p.revision += 1
+        p.save()
+        Change.objects.create(
+            production=p,
+            actor=request.user,
+            kind="archive",
+            after={"archived": p.archived},
+        )
+    else:
+        title = f.get("title", "").strip()
+        name = f.get("theatre", "").strip()
+        if not title or not name or len(name) > 300:
+            return HttpResponseBadRequest("Укажите постановку и театр")
+        p = Production.objects.create(
+            id=uuid4().hex,
+            title=title,
+            work=Work.objects.create(title=title),
+            theatre=Theatre.objects.get_or_create(name=name)[0],
+        )
+        SourceLink.objects.create(production=p)
+        Assessment.objects.bulk_create(
+            [Assessment(production=p, criterion=c) for c in Criterion.objects.all()]
+        )
+        Change.objects.create(production=p, actor=request.user, kind="create")
+    return redirect(back(request))

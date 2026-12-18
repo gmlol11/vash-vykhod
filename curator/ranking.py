@@ -1,0 +1,157 @@
+import json
+import secrets
+from dataclasses import asdict, dataclass
+
+from django.http import JsonResponse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from .criteria import CODES
+from .eligibility import eligible, make_snapshot
+from .models import RuleVersion, Run
+from .profile import normalize_profile
+
+DEFAULTS = {"group": 1, "motive": 1, "interest": 1}
+GROUPS = [
+    ["classic", "avant"],
+    ["friends", "mother_daughter", "parents", "couple"],
+    ["catharsis", "wow", "star", "mask"],
+]
+REASONS = dict(
+    zip(
+        CODES,
+        [
+            "бережная трактовка",
+            "сценический эксперимент",
+            "вечер с подругами",
+            "общая тема двух поколений",
+            "вечер с родителями",
+            "повод для разговора вдвоём",
+            "эмоциональная разрядка",
+            "необычное сценическое решение",
+            "подтверждённый исполнитель",
+            "спектакль — лауреат «Золотой маски»",
+        ],
+    )
+)
+
+
+def current_rules():
+    return RuleVersion.objects.last() or RuleVersion.objects.create(weights=DEFAULTS)
+
+
+def owner(request):
+    if not request.session.get("visitor"):
+        request.session["visitor"] = secrets.token_urlsafe(24)
+    return request.session["visitor"]
+
+
+def points(profile, s, weights):
+    wanted = set(profile.signals) | {profile.company}
+    consumed = set()
+    if "feel" in profile.motives and "catharsis" in s["codes"]:
+        wanted.add("catharsis")
+        consumed.add("feel")
+    why = []
+    score = 0
+    for group in GROUPS:
+        matched = next((k for k in group if k in wanted and k in s["codes"]), None)
+        if matched:
+            score += weights["group"]
+            why.append(matched)
+    if set(profile.motives).difference(consumed).intersection(s.get("motives", [])):
+        why.append("motive")
+        score += weights["motive"]
+    if (
+        set(profile.interests).intersection(s.get("interests", []))
+        or s.get("genre") in profile.genres
+    ):
+        why.append("interest")
+        score += weights["interest"]
+    return score, why
+
+
+@dataclass
+class RecommendationResult:
+    public_items: list
+    details: dict
+    excluded: dict
+    rule_version: int
+    message: str
+
+
+def recommend(profile, snapshot, rules):
+    result = eligible(profile, snapshot)
+    items = {}
+    details = {}
+    for s in result.matches:
+        score, why = points(profile, s, rules.weights)
+        reasons = [
+            REASONS.get(
+                code,
+                "совпадение с вашими интересами"
+                if code == "interest"
+                else "подходит вашему настроению",
+            )
+            for code in why
+        ]
+        details[s["id"]] = {
+            "pid": s["pid"],
+            "score": score,
+            "why": why,
+            "evidence": {k: s["evidence"][k] for k in why if k in s["evidence"]},
+        }
+        date = {k: s[k] for k in ("id", "start", "low", "minutes", "url")}
+        date["reason"] = ", ".join(reasons) or "подходит по условиям выхода"
+        date["fact"] = s["fact"] or next(
+            (s["evidence"][k].get("reason", "") for k in why if k in s["evidence"]), ""
+        )
+        item = items.setdefault(
+            s["pid"],
+            dict(pid=s["pid"], title=s["title"], theatre=s["theatre"], dates=[]),
+        )
+        item["dates"].append(date)
+
+    def key(d):
+        return (-details[d["id"]]["score"], d["start"], d["id"])
+
+    for item in items.values():
+        item["dates"].sort(key=key)
+    ranked = sorted(items.values(), key=lambda i: (*key(i["dates"][0])[:2], i["pid"]))
+    codes = {code for v in result.excluded.values() for code in v}
+    if codes & {"budget", "price_unverified"}:
+        message = "Не удалось подтвердить цену в пределах бюджета. Попробуйте изменить сумму или даты."
+    elif "dates" in codes:
+        message = "Подходящих показов на эти даты нет. Попробуйте расширить период."
+    else:
+        message = "Пока нет доступных показов для этого запроса. Измените условия или вернитесь позже."
+    return RecommendationResult(
+        ranked[:4], details, result.excluded, rules.pk, message if not ranked else ""
+    )
+
+
+def record_run(result, profile, snapshot, rules, preview, visitor=""):
+    run = Run.objects.create(
+        profile=asdict(profile),
+        snapshot=asdict(snapshot),
+        rules=rules,
+        preview=preview,
+        result=asdict(result),
+        owner=visitor,
+    )
+    return str(run.pk)
+
+
+@require_POST
+def recommendations(request):
+    try:
+        profile = normalize_profile(json.loads(request.body))
+    except (ValueError, TypeError) as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    snapshot = make_snapshot(timezone.now())
+    rules = current_rules()
+    result = recommend(profile, snapshot, rules)
+    run_id = record_run(result, profile, snapshot, rules, False, owner(request))
+    return JsonResponse(
+        {"items": result.public_items, "run_id": run_id, "message": result.message}
+    )

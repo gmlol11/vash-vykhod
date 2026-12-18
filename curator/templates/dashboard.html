@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block content %}
+<div class="over">Рабочее место / Обзор</div><h1>Репертуар</h1>
+<div class="row"><form class="row"><label>С даты<input name="from" type="date" value="{{ request.GET.from }}"></label><label>По дату<input name="to" type="date" value="{{ request.GET.to }}"></label><button>Применить</button><a href="/desk/">Сбросить</a></form>
+<a style="margin-left:auto" href="/desk/sync/">Ticketland · {% if success.kind == 'import' %}Импорт{% else %}Обновление{% endif %} {{ success.at|default:"ожидается" }} ↗</a></div>
+{% if last.kind == 'sync_error' %}<p class="notice">Последнее обновление не удалось. {{ last.after.reason }}</p>{% endif %}
+<div class="tiles">{% for c in cards %}<a class="panel tile" href="{{ c.href }}"><strong>{{ c.label }}</strong><b>{{ c.value }}</b>{{ c.unit }}</a>{% endfor %}</div>
+<div class="grid"><section class="panel"><div class="over">Десять критериев</div><h2>Разметка</h2>
+<table><thead><tr><th>Критерий</th><th>Предложено</th><th>Одобрено</th></tr></thead><tbody>{% for m in marks %}<tr><td><a href="/desk/matrix/?{{ params }}&focus={{ m.criterion__code }}">{{ m.criterion__name }}</a></td><td>{{ m.suggested }}</td><td>{{ m.approved }}</td></tr>{% endfor %}</tbody></table>
+</section><div class="stack"><section class="panel" id="demand"><div class="over">Спрос</div><h2>Предпочтения зрителей</h2>{% include 'demand.html' %}</section>
+<section class="panel"><div class="over">Покрытие</div><h2>Театры</h2>{% for t in theatres %}<a class="bar" href="/desk/catalog/?{{ params }}&theatre={{ t.theatre_id }}"><span>{{ t.theatre__name }}</span><strong>{{ t.n }}</strong></a>{% endfor %}</section></div></div>{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block content %}
+<div class="over">Контроль подбора / запросы зрителей</div><h1>Рекомендации</h1>
+<div class="stack"><div class="grid"><form method="post" class="panel stack">{% csrf_token %}
+<h2>Контрольный профиль</h2><label>Сценарий<select name="profile"><option value="A">А · С мамой, классика и эмоции</option><option value="B">Б · Эксперимент и сценография</option><option value="manual">Свои условия ниже</option></select></label><small>Профили А и Б · 14 дней, два зрителя, 10 000 ₽ на двоих</small>
+<details><summary>Свои условия</summary><div class="grid">
+<label>Трактовка<select name="register"><option></option><option value="classic">Классика</option><option value="modern">Авангард</option></select></label>
+<label>Компания<select name="company"><option></option><option value="couple">Пара</option><option value="friends">Подруги</option><option value="parents">Родители</option><option value="mother_daughter">Мама и дочь</option></select></label>
+<label>Интерес<select name="interests"><option></option><option value="acting">Актёры</option><option value="space">Сцена</option><option value="music">Музыка</option></select></label>
+<label>Мотив<select name="motives"><option></option><option value="feel">Эмоции</option><option value="discuss">Обсудить</option><option value="understand">Понять</option></select></label>
+<label>Начало<input type="date" name="start"></label><label>Конец<input type="date" name="end"></label>
+<label>Зрители<input type="number" name="seats" value="1"></label><label>Возраст<input type="number" name="age"></label><label>Минуты<input type="number" name="minutes"></label>
+<label>Сумма<input type="number" name="budget_rub"></label><label>Бюджет<select name="budget_unit"><option value="party">На всех</option><option value="ticket">На билет</option></select></label></div></details><button>Проверить подбор</button></form>
+{% include "rules.html" %}</div>
+{% if run %}<section class="panel"><div class="over">Снимок · {{ run.at }} · правила № {{ run.rules_id }}</div>
+<h2>{{ total }} постановок → {{ shows }} показов → {{ eligible }} подходят → {{ rows|length }} предложений</h2>
+<p>{% if same %}Повтор совпал с исходной выдачей{% else %}Обнаружено расхождение с исходной выдачей{% endif %}</p>
+<div class="grid"><div><h2>Исходный подбор</h2>
+{% for r in rows %}<article><a href="/desk/catalog/{{ r.item.pid }}/">{{ r.item.title }}</a> · {{ r.score }} балл. <br>{{ r.date.start }} · {{ r.date.reason }}{% for e in r.evidence %}<p>{{ e.reason }} · {{ e.source }}</p>{% endfor %}</article>{% empty %}Нет подходящих показов{% endfor %}</div>
+<div><h2>С новыми весами</h2>{% for r in trial %}<p>{{ r.item.title }} · {{ r.score }} балл. · {{ r.date.reason }}</p>{% empty %}Нет подходящих показов{% endfor %}</div></div>
+<details><summary>Причины исключения · {{ rejected|length }}</summary>{% for pid,title,start,reason in rejected %}<p><a href="/desk/catalog/{{ pid }}/">{{ title }}</a> {{ start }} · {{ reason }}</p>{% endfor %}</details></section>{% endif %}
+<section class="panel"><h2>Последние запросы</h2>{% for r in runs %}<a class="bar" href="?run={{ r.pk }}">{{ r.at }} · {% if r.preview %}Предпросмотр{% else %}Зритель{% endif %} · версия {{ r.rules_id }} <span>Повторить ↗</span></a>{% empty %}Запросов пока нет{% endfor %}</section></div>{% endblock %}
