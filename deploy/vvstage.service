@@ -11,7 +11,7 @@ EnvironmentFile=/etc/vvstage/app.env
 Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStartPre=/srv/vvstage/app/current/.venv/bin/python manage.py check --deploy --fail-level WARNING
 ExecStartPre=/srv/vvstage/app/current/.venv/bin/python manage.py migrate --noinput
-ExecStart=/srv/vvstage/app/current/.venv/bin/gunicorn --workers 1 --threads 3 --timeout 120 --max-requests 600 --max-requests-jitter 40 --error-logfile - service.wsgi:application
+ExecStart=/srv/vvstage/app/current/.venv/bin/gunicorn --no-control-socket --workers 1 --threads 3 --timeout 120 --max-requests 600 --max-requests-jitter 40 --error-logfile - service.wsgi:application
 TimeoutStartSec=120
 Restart=on-failure
 RestartSec=5

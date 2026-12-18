@@ -46,6 +46,7 @@ def parse_feed(stream):
         .exclude(event_id="")
     }
     events = {}
+    other_venues = set()
     total = 0
     for _, event in iterparse(stream, events=("end",)):
         if event.tag != "event":
@@ -56,8 +57,12 @@ def parse_feed(stream):
         link = links.get(e.get("event_id"))
         if not link or e.get("open_date") == "true":
             continue
-        if str(link.data.get("venueId") or e["venue_id"]) != e["venue_id"]:
+        if not e["venue_id"]:
             raise ValueError("Сменилась площадка, требуется сверка")
+        if str(link.data.get("venueId") or e["venue_id"]) != e["venue_id"]:
+            # Ticketland может прислать гастроли и основную сцену с одним event_id.
+            other_venues.add(link.event_id)
+            continue
         day = e.get("date") or e["first_date"]
         if e.get("last_date") and day != e["last_date"]:
             continue
@@ -98,6 +103,8 @@ def parse_feed(stream):
             ),
             age(e.get("age")),
         )
+    if other_venues - {link.event_id for link, _, _ in events.values()}:
+        raise ValueError("Сменилась площадка, требуется сверка")
     return events, total
 
 
