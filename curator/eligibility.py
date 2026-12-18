@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from django.conf import settings
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 from .matrix import published_codes
@@ -22,20 +22,30 @@ class Eligibility:
     excluded: dict
 
 
-def make_snapshot(now):
+def make_snapshot(now, ids=None):
     rows = Show.objects.select_related(
         "production__theatre", "production__link"
-    ).prefetch_related(
+    ).defer("production__raw", "production__details", "production__link__data").prefetch_related(
         Prefetch(
             "production__assessments",
-            queryset=Assessment.objects.filter(published__status="Да"),
+            queryset=Assessment.objects.filter(
+                Q(published__status="Да") | Q(proposed="Да", published={}, decision={})
+            ),
         )
     )
+    if ids is not None:
+        rows = rows.filter(pk__in=ids)
     shows = []
     for s in rows.order_by("pk"):
         p = s.production
         pub = p.published
         codes = published_codes(p.pk, s)
+        evidence = {a.criterion_id: a.published for a in p.assessments.all() if a.criterion_id in codes}
+        if pub.get("stage_preview"):
+            for a in p.assessments.all():
+                if not a.published and a.reason and a.criterion_id not in ("star", "mask"):
+                    codes.add(a.criterion_id)
+                    evidence[a.criterion_id] = {"reason": a.reason, "preview": True}
         shows.append(
             dict(
                 id=str(s.pk),
@@ -60,11 +70,9 @@ def make_snapshot(now):
                 fact=pub.get("fact", ""),
                 codes=sorted(codes),
                 revision=p.revision,
-                evidence={
-                    a.criterion_id: a.published
-                    for a in p.assessments.all()
-                    if a.criterion_id in codes
-                },
+                evidence=evidence,
+                poster=pub.get("poster", ""),
+                stage_preview=bool(pub.get("stage_preview")),
                 interests=pub.get("interests", []),
                 motives=pub.get("motives", []),
             )

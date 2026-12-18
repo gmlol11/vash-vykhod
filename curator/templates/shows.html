@@ -1,1 +1,28 @@
-{% extends "base.html" %}{% block content %}<h1>Показы · {{ page.paginator.count }}</h1><p>Диапазон цен {{ prices.low|default:"—" }} – {{ prices.high|default:"—" }} ₽</p><div class="scroll"><table><tr><th>Начало</th><th>Постановка</th><th>Цена от</th><th>Места</th><th>Проверено</th></tr>{% for s in page %}<tr><td>{{ s.start }}</td><td><a href="/desk/catalog/{{ s.production_id }}/#shows">{{ s.production }}</a></td><td>{{ s.low }}</td><td>{{ s.tickets }}</td><td>{{ s.checked }}</td></tr>{% endfor %}</table></div>{% if page.has_previous %}<a href="?{{ params }}&page={{ page.previous_page_number }}">Назад</a>{% endif %} {{ page.number }} / {{ page.paginator.num_pages }} {% if page.has_next %}<a href="?{{ params }}&page={{ page.next_page_number }}">Дальше</a>{% endif %}{% endblock %}
+{% extends "base.html" %}
+{% block title %}Показы{% endblock %}
+{% block content %}
+<div class="row heading">
+  <h1>Показы <span class="count">{{ page.paginator.count }}</span></h1>
+  <a class="button light" href="/desk/sync/">Обновление афиши</a>
+</div>
+{% if prices.low != None %}<p>Диапазон цен от {{ prices.low|floatformat:"-2" }} до {{ prices.high|floatformat:"-2" }} ₽</p>{% endif %}
+<div class="scroll catalog show-list">
+  <table>
+    <thead><tr><th>Постановка</th><th>Начало</th><th>Цена от</th><th>Места</th><th>Проверено</th></tr></thead>
+    <tbody>
+      {% for s in page %}
+      <tr id="s-{{ s.pk }}">
+        <td><a href="/desk/catalog/{{ s.production_id }}/?back={{ request.get_full_path|urlencode }}%23s-{{ s.pk }}#shows"><strong>{{ s.production }}</strong></a></td>
+        <td data-field="Начало">{{ s.start|date:"d.m.Y H:i" }}</td>
+        <td data-field="Цена от">{% if s.low != None %}{{ s.low|floatformat:"-2" }} ₽{% else %}Нет данных{% endif %}</td>
+        <td data-field="Места">{{ s.tickets|default_if_none:"Нет данных" }}</td>
+        <td data-field="Проверено">{{ s.checked|date:"d.m.Y H:i" }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5">Нет показов по этим условиям. <a href="/desk/shows/">Все показы</a></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "page_nav.html" with query=params %}
+{% endblock %}

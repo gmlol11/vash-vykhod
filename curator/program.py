@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from django.core.exceptions import ValidationError
@@ -36,7 +37,7 @@ def choices(program, profile, snapshot):
     snapshot.shows = [
         s for s in snapshot.shows if not any(conflict(s, t) for t in selected)
     ]
-    return recommend(profile, snapshot, program.run.rules)
+    return recommend(replace(profile, catalog_pids=()), snapshot, program.run.rules)
 
 
 def suggest_additions(program, profile):
@@ -94,7 +95,9 @@ def save_program(owner, run_id, chosen, additions, preview=False):
 def public_program(program):
     profile = Profile(**program.run.profile)
     current = {
-        s["id"]: s for s in eligible(profile, make_snapshot(timezone.now())).matches
+        s["id"]: s for s in eligible(
+            profile, make_snapshot(timezone.now(), program.chosen + program.additions)
+        ).matches
     }
     old = {s["id"]: s for s in program.run.snapshot["shows"]}
     result = {
@@ -113,6 +116,9 @@ def public_program(program):
                 "id": key,
                 "title": s["title"],
                 "theatre": s["theatre"],
+                "poster": s.get("poster", ""),
+                "low": current[key]["low"] if available else None,
+                "minutes": s.get("minutes"),
                 "start": s["start"],
                 "url": current[key]["url"] if available else "",
                 "depth": profile.depth,
@@ -136,7 +142,12 @@ def program_api(request):
                 return JsonResponse({"items": response})
             program = response
         else:
-            program = get_object_or_404(Program, owner=visitor)
+            if request.GET.get("optional") == "1":
+                program = Program.objects.filter(owner=visitor).first()
+                if program is None:
+                    return JsonResponse({"shows": [], "unavailable": []})
+            else:
+                program = get_object_or_404(Program, owner=visitor)
         return JsonResponse(public_program(program))
     except (ValueError, TypeError, KeyError, AttributeError, ValidationError):
         return JsonResponse(

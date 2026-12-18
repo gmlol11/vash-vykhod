@@ -1,0 +1,7 @@
+{% if page.has_other_pages %}
+<nav class="paging row" aria-label="Страницы">
+  {% if page.has_previous %}<a class="button light" href="?{{ query }}&amp;page={{ page.previous_page_number }}">← Назад</a>{% endif %}
+  <span>Страница {{ page.number }} из {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="button light" href="?{{ query }}&amp;page={{ page.next_page_number }}">Дальше →</a>{% endif %}
+</nav>
+{% endif %}

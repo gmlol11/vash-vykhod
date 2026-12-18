@@ -1,0 +1,162 @@
+{% load static %}
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Ваш выход · Афиша</title>
+  <link rel="icon" type="image/webp" href="{% static 'curtain.webp' %}">
+  <link rel="stylesheet" href="{% static 'viewer.css' %}">
+  <script defer src="{% static 'viewer/service-client.js' %}"></script>
+</head>
+<body data-service="live">
+<a class="skip" href="#content">Перейти к содержанию</a>
+<header><div class="wrap top">
+  <a class="wordmark" href="#welcome" aria-label="Ваш выход, главная">Ваш выход<span>.</span></a>
+  <nav aria-label="Разделы">
+    <a href="#afisha" id="nav-list">Афиша</a>
+    <a href="#profile" id="nav-profile">Подбор</a>
+    <a href="#program" id="nav-saved">Моя программа <span id="nav-count" hidden>0</span></a>
+  </nav>
+</div></header>
+<main id="content" class="wrap" tabindex="-1">
+  <noscript>Для выбора спектакля включите JavaScript в браузере.</noscript>
+  <section id="welcome" aria-labelledby="welcome-title">
+    <div class="hero">
+      <img src="{% static 'curtain.webp' %}" width="1536" height="1024" fetchpriority="high" alt="">
+      <div>
+        <h1 id="welcome-title">Ваш вечер в театре</h1>
+        <p>Ответьте на пять вопросов и выберите один или два вечера из персональной подборки.</p>
+        <div class="actions"><a class="primary" id="welcome-start" href="#profile">Подобрать спектакль</a><a href="#afisha" id="welcome-skip">Сразу к афише</a></div>
+      </div>
+    </div>
+    <div class="row heading"><h2>Ближайшие показы</h2><a href="#afisha" id="all-count">Вся афиша</a></div>
+    <div class="posters" id="upcoming" aria-live="polite"></div>
+  </section>
+  <section id="profile" aria-labelledby="profile-title" hidden>
+    <h1 id="profile-title" class="sr-only">Ваш зрительский профиль</h1>
+    <div class="wizard">
+      <aside>
+        <div class="row"><label id="profile-progress" for="profile-meter">Вопрос 1 из 5</label><progress id="profile-meter" max="5" value="1"></progress></div>
+        <div id="steps" aria-label="Вопросы анкеты"></div>
+        <button type="button" class="text" id="skip-profile">Пропустить и открыть афишу</button>
+      </aside>
+      <form id="profile-form" novalidate>
+        <fieldset data-profile-step="0">
+          <legend>Какой «Вишнёвый сад» вам ближе?</legend>
+          <p>Одна пьеса в двух прочтениях. Выберите то, что вам интереснее, или пропустите вопрос.</p>
+          <div class="pair">
+            <label class="choice"><img src="https://media.ticketland.ru/images/420x270/a4/39/a439aa2217ae28d7e35bf3f259662ff8.jpg" loading="lazy" alt=""><span><input type="radio" name="register" value="classic">Ближе к классике</span><small>Марк Захаров, «Ленком». Спор о судьбе усадьбы.</small></label>
+            <label class="choice"><img src="https://media.ticketland.ru/images/420x270/96/7e/967e3c2b877eb11b38489f95695b1a0c.jpeg" loading="lazy" alt=""><span><input type="radio" name="register" value="modern">Новая трактовка</span><small>Иван Поповски, Мастерская Фоменко. Комедия с полькой Шнитке.</small></label>
+          </div>
+          <label class="line"><input type="radio" name="register" value="">Оба варианта интересны</label>
+        </fieldset>
+        <fieldset data-profile-step="1" hidden>
+          <legend>Чего хочется от вечера?</legend>
+          <p>Можно отметить несколько вариантов.</p>
+          <div class="options">
+            <label><input type="checkbox" name="motives" value="feel">Испытать сильные эмоции</label>
+            <label><input type="checkbox" name="motives" value="understand">Познакомиться с классикой</label>
+            <label><input type="checkbox" name="motives" value="beauty">Увидеть необычное сценическое решение</label>
+            <label><input type="checkbox" name="motives" value="discuss">Обсудить смелую режиссёрскую трактовку</label>
+            <label><input type="checkbox" name="motives" value="company">Провести время вместе</label>
+          </div>
+        </fieldset>
+        <fieldset data-profile-step="2" hidden>
+          <legend>Что вы уже видели?</legend>
+          <p>Отметьте знакомые произведения, чтобы исключить их из подбора.</p>
+          <label>Поиск по названию<input type="search" id="seen-search" placeholder="Например, Чайка" autocomplete="off"></label>
+          <div class="row note"><span role="status" id="seen-count"></span><button class="text" type="button" id="seen-reset">Снять отметки</button></div>
+          <div id="profile-seen" class="options"></div>
+        </fieldset>
+        <fieldset data-profile-step="3" hidden>
+          <legend>Какие спектакли вам интересны?</legend>
+          <p>Укажите любимые жанры. Остальные останутся в подборе.</p>
+          <div class="genres">
+             <label>Драма<select name="genre-drama"></select></label>
+             <label>Комедия<select name="genre-comedy"></select></label>
+             <label>Музыкальный спектакль<select name="genre-music"></select></label>
+             <label>Детский спектакль<select name="genre-children"></select></label>
+          </div>
+          <details><summary>Другие интересы</summary><div class="genres">
+             <label>Опера<select name="genre-opera"></select></label><label>Балет<select name="genre-ballet"></select></label>
+             <label>Симфоническая музыка<select name="genre-symph"></select></label><label>Искусство<select name="genre-art"></select></label>
+          </div></details>
+        </fieldset>
+        <fieldset data-profile-step="4" hidden>
+          <legend>Как спланировать вечер?</legend>
+          <p>Заполните только важные для вас условия. Время московское.</p>
+          <div class="form-grid">
+            <label>С кем идёте<select name="company"><option value="">Неважно</option><option value="friends">С друзьями</option><option value="couple">Вдвоём</option><option value="mother_daughter">Мама и дочь</option><option value="parents">С родителями</option></select></label>
+            <label>Сколько зрителей<input type="number" name="seats" min="1" max="50" value="1"></label>
+            <label>С даты<input name="start" type="date"></label><label>По дату включительно<input name="end" type="date"></label>
+            <label>Бюджет, ₽<input type="number" min="1" max="10000000" name="budget_rub" placeholder="Любой"></label>
+            <label>Расчёт бюджета<select name="budget_unit"><option value="party">На всех</option><option value="ticket">На один билет</option></select></label>
+            <label>Возраст младшего<input name="age" type="number" min="0" max="99" placeholder="Любой"></label>
+            <label>Длительность до, мин<input name="minutes" type="number" min="1" max="1440" placeholder="Любая длительность"></label>
+            <label>Что особенно интересно<select name="interests"><option value="">Всё</option><option value="music">Музыка</option><option value="acting">Актёры</option><option value="space">Сценография</option></select></label>
+            <label>Впечатление<select name="signals"><option value="">Любое</option><option value="wow">Удивление</option><option value="catharsis">Сильные чувства</option><option value="star">Увидеть легенду</option><option value="mask">Спектакль с премией</option></select></label>
+          </div>
+          <h3>Подготовка перед спектаклем</h3>
+          <div class="options inline"><label><input type="radio" name="depth" value="brief">Одна деталь</label><label><input type="radio" name="depth" value="full" checked>Подробный рассказ</label></div>
+        </fieldset>
+        <p role="alert"></p>
+        <div class="actions"><button type="button" class="quiet" id="profile-back">Назад</button><button type="submit" class="primary" id="profile-next">Дальше</button></div>
+      </form>
+    </div>
+  </section>
+  <section id="portrait" hidden>
+    <div class="portrait">
+      <h1 id="portrait-title">Ваш зрительский профиль</h1>
+      <p id="portrait-description">Любую часть анкеты можно изменить.</p>
+      <div id="answers"></div>
+      <div class="actions"><a id="portrait-open" class="primary" href="#shortlist">Собрать программу</a><a id="portrait-edit" href="#profile">Изменить ответы</a></div>
+    </div>
+  </section>
+  <section id="afisha" hidden>
+    <div class="row"><h1 id="list-title">Афиша</h1><a href="#profile">Подобрать по вкусу</a></div>
+    <form class="filters" id="filters">
+      <label>Спектакль<input type="search" name="search" placeholder="Поиск по названию" autocomplete="off"></label>
+      <label>Театр<select name="theatre"><option value="">Все театры</option></select></label>
+      <label>Дата<input type="date" name="when"></label>
+      <label class="line"><input type="checkbox" name="available">Только с билетами</label>
+      <button type="reset" class="text">Сбросить</button>
+    </form>
+    <p id="list-info" role="status"></p>
+    <div class="posters" id="list-items"></div>
+    <button class="quiet" id="more" hidden>Показать ещё</button>
+  </section>
+  <section id="shortlist" hidden>
+    <div class="row"><h1 id="shortlist-title">Ваша подборка</h1><div class="actions"><a href="#portrait">Мои ответы</a><a id="shortlist-settings" href="#profile">Даты и бюджет</a></div></div>
+    <p id="shortlist-description">Выберите один или два показа в разные дни. Время московское.</p>
+    <div class="recommendations" id="shortlist-items" aria-live="polite"></div>
+  </section>
+  <div id="pick-bar" hidden>
+    <div><strong id="shortlist-count" role="status"></strong><div id="picked"></div></div>
+    <button type="button" class="primary" id="shortlist-next">Подобрать дополнения</button>
+    <p role="alert"></p>
+  </div>
+  <section id="curation" hidden>
+    <div class="row"><h1>Ваша программа</h1><a href="#shortlist" id="change-selection">Изменить выбор</a></div>
+    <h2 id="own-picks-title">Выбранные вечера</h2>
+    <div id="curation-picks"></div>
+    <h2 id="curator-picks-title">Что ещё посмотреть</h2>
+    <p id="curation-empty">По желанию добавьте до двух показов в разные дни.</p>
+    <div id="curation-items" class="extras"></div>
+    <div class="save"><p id="replace-warning" hidden>Новая программа заменит сохранённую.</p><p role="alert"></p><button class="primary" id="curation-save">Сохранить программу</button></div>
+  </section>
+  <section id="program" hidden>
+    <div class="row"><h1 id="program-title">Моя программа</h1><a href="#afisha">Открыть афишу</a></div>
+    <p id="program-info"></p>
+    <div id="saved-items" aria-live="polite"></div>
+    <div class="empty" id="empty-program" hidden>
+      <h2>Здесь появятся выбранные вечера</h2>
+      <p>Подберите спектакли, отметьте даты и сохраните программу. К ней можно вернуться в этом браузере.</p>
+      <a class="primary" href="#profile">Подобрать спектакль</a>
+    </div>
+  </section>
+</main>
+<footer class="wrap"><span>Ваш выход · Москва</span><span>Афиша Ticketland. Время московское.</span></footer>
+</body>
+</html>

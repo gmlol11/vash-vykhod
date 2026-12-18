@@ -1,8 +1,40 @@
-{% load static %}<!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Куратор{% endblock %} · Ваш выход</title><link rel="stylesheet" href="{% static 'desk.css' %}"></head>
-<body><header><a class="brand" href="/desk/">Ваш выход<span> / куратор</span></a>
-{% if user.is_authenticated %}<nav><a href="/desk/">Обзор</a><a href="/desk/catalog/">Каталог</a><a href="/desk/sync/">Ticketland</a><a href="/desk/matrix/">Матрица</a><a href="/desk/recommendations/">Подбор</a></nav>
-<form method="post" action="/desk/logout/">{% csrf_token %}<button class="light">Выйти</button></form>{% endif %}</header>
-<main>{% for m in messages %}<p role="status" class="notice">{{ m }}</p>{% endfor %}
-{% block content %}<h1>Рабочее место куратора</h1>{% endblock %}</main></body></html>
+{% load static %}
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Куратор{% endblock %} · Ваш выход</title>
+  <link rel="stylesheet" href="{% static 'desk.css' %}">
+  <script defer src="{% static 'desk.js' %}"></script>
+</head>
+<body>
+<a href="#workspace" class="skip">Перейти к содержанию</a>
+<header>
+  <div class="masthead">
+    <a class="brand" href="/desk/">Ваш выход<span>Куратор</span></a>
+    {% if user.is_authenticated %}
+    {% with path=request.path %}
+    <button type="button" class="light" id="menu-button" aria-controls="sections" hidden>Меню</button>
+    <nav id="sections" aria-label="Рабочее место">
+      <a href="/desk/" {% if path == '/desk/' %}aria-current="page"{% endif %}>Обзор</a>
+      <a href="/desk/catalog/" {% if '/desk/catalog/' in path or '/desk/prep/' in path %}aria-current="page"{% endif %}>Каталог</a>
+      <a href="/desk/matrix/" {% if path == '/desk/matrix/' %}aria-current="page"{% endif %}>Матрица</a>
+      <a href="/desk/shows/" {% if path == '/desk/shows/' %}aria-current="page"{% endif %}>Показы</a>
+      <a href="/desk/recommendations/" {% if path == '/desk/recommendations/' %}aria-current="page"{% endif %}>Подбор</a>
+      <a href="/desk/sync/" {% if path == '/desk/sync/' %}aria-current="page"{% endif %}>Ticketland</a>
+    </nav>
+    {% endwith %}
+    {% endif %}
+    <a class="viewer" href="/" target="_blank" rel="noopener">Зрителю <span aria-hidden="true">↗</span></a>
+    {% if user.is_authenticated %}
+    <form method="post" action="/desk/logout/">{% csrf_token %}<button class="light">Выйти</button></form>
+    {% endif %}
+  </div>
+</header>
+<main id="workspace" tabindex="-1">
+  {% for m in messages %}<p role="status" class="notice">{{ m }}</p>{% endfor %}
+  {% block content %}<h1>Рабочее место куратора</h1>{% endblock %}
+</main>
+</body>
+</html>

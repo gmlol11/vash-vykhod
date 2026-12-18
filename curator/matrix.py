@@ -184,7 +184,7 @@ def matrix(request):
                 },
                 status=400,
             )
-    qs = select_catalog(request.GET, timezone.now()).prefetch_related("assessments")
+    qs = select_catalog(request.GET, timezone.now()).prefetch_related("assessments__criterion")
     if request.GET.get("pid"):
         qs = qs.filter(pk=request.GET["pid"])
     page = Paginator(qs, 25).get_page(request.GET.get("page"))

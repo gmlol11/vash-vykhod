@@ -1,3 +1,59 @@
-{% extends "base.html" %}{% load static %}{% block content %}
-<article class="panel" style="max-width:740px;margin:auto" data-visit="{{ show_id }}"><a href="/#program">← Моя программа</a><h1>Перед визитом</h1><label>Объём чтения<select id="depth"><option value="full">Подробнее</option><option value="short">Коротко</option></select></label><div id="reading" aria-live="polite"></div></article>
-<script src="{% static 'viewer/preparation.js' %}"></script>{% endblock %}
+{% load static %}
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ card.title|default:"Перед визитом" }} · Ваш выход</title>
+  <link rel="stylesheet" href="{% static 'viewer/style.css' %}">
+  <link rel="stylesheet" href="{% static 'visit.css' %}">
+  {% if card.title %}<script defer src="{% static 'viewer/preparation.js' %}"></script>{% endif %}
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <a class="wordmark" href="/">Ваш выход<span aria-hidden="true">.</span></a>
+      <a class="back" href="/#program">Моя программа</a>
+    </header>
+    {% if card.title %}
+    <main data-visit="{{ show.pk }}"{% if card.stage_preview %} data-preview="{{ card.genre|default:'general' }}"{% endif %}>
+      <div class="playbill">
+        <div>
+          <p>{{ show.production.theatre.name }}</p>
+          <h1>{{ card.title }}</h1>
+          {% if card.fact %}<p>{{ card.fact }}</p>{% endif %}
+        </div>
+        <aside aria-label="Сведения о показе">
+          <time datetime="{{ show.start|date:'c' }}">{{ show.start|date:"j E Y" }} в {{ show.start|time:"H:i" }}</time>
+          <dl>
+            {% if card.stage %}<div><dt>Сцена</dt><dd>{{ card.stage }}</dd></div>{% endif %}
+            {% if card.minutes %}<div><dt>Длительность</dt><dd>{{ card.minutes }} мин</dd></div>{% endif %}
+            {% if card.age != None and show.production.age_check != "Расхождение" %}
+              <div><dt>Возраст</dt><dd>{{ card.age }}+</dd></div>
+            {% endif %}
+          </dl>
+          {% if not show.active %}<p>Показа нет в актуальной афише. Уточните дату у театра.</p>{% endif %}
+        </aside>
+      </div>
+      <section aria-labelledby="before-visit">
+        <div class="controls">
+          <h2 id="before-visit">Перед визитом</h2>
+          <label>Объём чтения
+            <select id="depth">
+              <option value="full">Подробнее</option>
+              <option value="short">Коротко</option>
+            </select>
+          </label>
+        </div>
+        <div id="reading" aria-live="polite">Загружаем подготовку…</div>
+      </section>
+    </main>
+    {% else %}
+    <main>
+      <h1>Материал пока недоступен</h1>
+      <p>Откройте «Мою программу», чтобы проверить выбранные показы.</p>
+    </main>
+    {% endif %}
+  </div>
+</body>
+</html>

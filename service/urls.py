@@ -49,9 +49,10 @@ urlpatterns += [
     path("api/works/", works),
 ]
 
-from curator.ranking import recommendations
+from curator.ranking import afisha, recommendations
 
 urlpatterns += [path("api/recommendations/", recommendations)]
+urlpatterns += [path("api/afisha/", afisha)]
 
 from curator.program import program_api
 

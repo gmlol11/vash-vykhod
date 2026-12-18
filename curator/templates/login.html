@@ -1,3 +1,9 @@
-{% extends "base.html" %}{% block content %}
-<section class="login"><div class="over">Редакция / доступ</div><h1>Вход в кабинет</h1>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button>Войти</button></form></section>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Вход в кабинет{% endblock %}
+{% block content %}
+<section class="login panel">
+  <h1>Вход в кабинет</h1>
+  <p class="muted">Используйте логин и пароль куратора.</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button>Войти</button></form>
+</section>
+{% endblock %}

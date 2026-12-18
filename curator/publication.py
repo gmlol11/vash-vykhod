@@ -139,4 +139,13 @@ def public_page(request, show_id):
     program = Program.objects.filter(owner=request.session.get("visitor")).first()
     if program and str(show_id) in program.chosen + program.additions:
         track_event(program.run_id, "opened", str(show_id))
-    return render(request, "visit.html", {"show_id": show_id})
+    show = (
+        Show.objects.select_related("production__theatre")
+        .filter(pk=show_id, production__archived=False)
+        .exclude(production__published={})
+        .first()
+    )
+    return render(request, "visit.html", {
+        "show": show,
+        "card": show.production.published if show else {},
+    })

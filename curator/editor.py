@@ -127,7 +127,7 @@ def editor(request, pid):
                     fact=f["fact"],
                     rights=f.get("rights", ""),
                 )
-                return redirect(request.path)
+                return redirect(request.get_full_path())
             blocks = []
             for key in BLOCKS:
                 if text := f.get(key, "").strip():
@@ -142,7 +142,7 @@ def editor(request, pid):
                 if action == "review":
                     p.prep_status = "На проверке"
                     p.save(update_fields=["prep_status"])
-                return redirect(request.path)
+                return redirect(request.get_full_path())
         except (ValidationError, ValueError, KeyError):
             return HttpResponseBadRequest("Проверьте ссылку, автора, текст и показ")
         except Conflict:

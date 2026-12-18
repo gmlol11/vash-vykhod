@@ -1,14 +1,247 @@
-:root{--ink:#252722;--muted:#656861;--paper:#f6f5f0;--line:#deded5;--green:#145947;--rust:#973824}
-*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.53 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}header,nav,.row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-header{background:#202f29;color:white;padding:15px 4vw;gap:30px}header a{color:inherit;text-decoration:none}header form{margin-left:auto}nav a:hover,nav a.active{text-decoration:underline;text-underline-offset:6px}
-.brand{font:24px Georgia,serif;letter-spacing:-.7px}.brand span{color:#c3d4c6;font:14px system-ui}
-main{width:min(1540px,93%);margin:38px auto 80px}h1,h2,h3{line-height:1.13;font-weight:500;letter-spacing:-.03em}h1{font:clamp(34px,4vw,54px)/1.07 Georgia,serif;margin:10px 0 26px}h2{font-size:23px;margin:12px 0 16px}h3{font-size:18px}a{color:var(--green);text-underline-offset:3px}
-small,.muted{color:var(--muted)}.over{font-size:11px;letter-spacing:1.8px;font-weight:700;text-transform:uppercase;color:var(--rust)}
-button,.button,input,textarea,select{font:inherit;border:1px solid #b9bdb6;border-radius:7px;background:white;color:var(--ink);padding:9px 12px;max-width:100%}button,.button{background:var(--green);border-color:transparent;color:white;cursor:pointer;text-decoration:none;display:inline-block;font-weight:500}button:hover,.button:hover{filter:brightness(.91)}.light{background:#f4f4ed;color:var(--ink);border-color:var(--line)}
-:focus-visible{outline:3px solid #cc732b;outline-offset:3px}input:not([type=checkbox],[type=radio]),select,textarea{width:100%;display:block}input[type=checkbox]{accent-color:var(--green)}label{font-size:14px;font-weight:500}textarea{min-height:110px}
-.panel,.login,.scroll{background:white;border:1px solid var(--line);border-radius:13px;padding:22px;min-width:0}.login{max-width:430px;margin:9vh auto;padding:36px}.login button{width:100%}.login h1{font-size:37px}.notice,.errorlist{background:#f6e5d7;color:#81371c;padding:12px 16px;border-radius:6px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:16px}.stack{display:grid;gap:16px;align-content:start}.scroll{overflow:auto;padding:0}table{border-collapse:separate;border-spacing:0;width:100%;text-align:left}th,td{padding:13px 15px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#eceee6;font-size:13px;color:#434c42}tr:last-child td{border-bottom:0}td{background:white}tr:hover td{background:#f8faf5}
-.pill{display:inline-block;background:#e5eee4;color:var(--green);font-size:13px;padding:3px 9px;border-radius:20px}p,li{overflow-wrap:anywhere}summary{cursor:pointer;color:var(--green)}[hidden]{display:none!important}
-@media(max-width:750px){header{gap:12px}nav{order:3;gap:12px;width:100%;font-size:14px}main{margin-top:22px}.panel{padding:16px}}
-.matrix{max-height:68vh}.matrix th{min-width:106px;text-align:center;padding:10px 6px}.matrix td{text-align:center;padding:9px 5px;vertical-align:middle}.matrix thead{position:sticky;top:0;z-index:3}.matrix tr>*:first-child{position:sticky;left:0;z-index:2;min-width:210px;max-width:250px;text-align:left;padding-left:14px}.cell{font-size:13px;width:100%;background:#f1f1ec;color:#4e524d;padding:9px 3px}.cell[data-status="Да"]{background:#dceee0;color:#155243}.cell[data-status="Проверить"]{background:#fbecd4;color:#744715}.cell.reviewed{border:2px solid #296954}.cell.changed{background:#193f35;color:white}dialog{border:none;border-radius:16px;padding:26px;width:min(510px,95vw);color:var(--ink)}dialog::backdrop{background:#19282175}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:26px 0}.tile{text-decoration:none;position:relative;color:#565c53;font-size:14px}.tile b{display:block;color:var(--ink);font:43px Georgia,serif;margin:13px 0 2px}.tile:first-child{background:var(--green);color:white}.tile:first-child b{color:#fff}.tile:after{content:"↗";position:absolute;right:15px;bottom:15px;font-size:20px}.tile:hover{box-shadow:0 6px 16px #28312411;border-color:var(--green)}.bar{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:8px 0;text-decoration:none}.bar:hover{text-decoration:underline}@media(max-width:850px){.tiles{grid-template-columns:repeat(2,1fr)}.tile b{font-size:32px}.tile:after{display:none}}
+:root {
+  color-scheme: light;
+  --bg: #f7f5f4;
+  --panel: #fffefd;
+  --text: #30232a;
+  --muted: #685c62;
+  --line: #e2dcdf;
+  --edge: #a2919b;
+  --soft: #f3eff1;
+  --tint: #f6e8ef;
+  --accent: #532c43;
+  --on: #fffafd;
+  --warning: #813846;
+  --gap: 16px;
+  --pad: clamp(16px, 1.8vw, 24px);
+  --width: min(94%, 1400px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #1b171a;
+    --panel: #262024;
+    --text: #f6eff3;
+    --muted: #cbbbbf;
+    --line: #493d45;
+    --edge: #908088;
+    --soft: #332a30;
+    --tint: #482d3d;
+    --accent: #efbdd7;
+    --on: #371e2d;
+    --warning: #f5abab;
+  }
+}
+* {box-sizing: border-box}
+html {scroll-padding: 84px 0 16px}
+body {margin: 0; color: var(--text); background: var(--bg); font: 15px/1.48 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums}
+a,summary {color: var(--accent); text-underline-offset: .2em; text-decoration-thickness: 1px; cursor: pointer}
+a:hover {text-decoration-thickness: 2px}
+:focus-visible {outline: 3px solid var(--accent); outline-offset: 3px}
+.skip {position: fixed; top: -100px; left: 16px; padding: 8px; background: var(--panel); z-index: 6}
+.skip:focus {top: 12px}
+h1,h2,h3,p {margin: 0}
+h1 {font-size: clamp(26px, 2.6vw, 38px); line-height: 1.18; letter-spacing: -.035em; margin: 0 0 20px; overflow-wrap: anywhere}
+h2 {font-size: 20px; line-height: 1.28; letter-spacing: -.02em; margin-bottom: 12px}
+h3 {font-size: 17px}
+p {margin-block: 12px; max-width: 76ch}
+pre {white-space: pre-wrap; overflow-wrap: anywhere; font-size: .88rem}
+small, .muted, .over, #msg {color: var(--muted); font-size: 14px}
+.over {margin: 12px 0 6px}
+.pill {display: inline-block; padding: 3px 8px; font-size: 13px; font-weight: 550; color: var(--accent); background: var(--tint); border-radius: 6px}
+.count {color: var(--muted); font-size: .62em; font-weight: 500; vertical-align: middle; letter-spacing: 0}
+.notice,.errorlist {max-width: none; padding: 14px 18px; border-left: 3px solid var(--accent); background: var(--tint); list-style: none; border-radius: 4px 10px 10px 4px}
+.errorlist {color: var(--warning)}
+header {position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--line); z-index: 5}
+.masthead,main {width: var(--width); margin: auto}
+.masthead, .masthead nav, .brand, .tabs, .quick {display: flex; align-items: center}
+.masthead {min-height: 68px; gap: 16px; font-size: 14px}
+.masthead nav {gap: 2px}
+.masthead a,nav a,.button,.tile,.bar {text-decoration: none}
+.masthead .brand {color: var(--accent); font: bold 24px/1.1 Georgia,serif; letter-spacing: -.055em; white-space: nowrap; margin-right: 1vw}
+.brand span {font: 500 14px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing: normal; color: var(--muted); border-left: 1px solid var(--line); padding-left: 12px; margin-left: 12px}
+#menu-button {display: none}
+.viewer {margin-left: auto; font-weight: 600; white-space: nowrap; padding: 10px 0}
+.viewer:hover {text-decoration: underline}
+nav:not(.paging) a {color: var(--muted); padding: 11px 12px; font-size: 14px; font-weight: 550; line-height: 1.4; white-space: nowrap; border-radius: 10px}
+nav:not(.paging) a:hover, .bar:hover {background: var(--soft); color: var(--accent)}
+nav:not(.paging) a[aria-current] {background: var(--tint); color: var(--accent)}
+.tabs,.quick {flex-wrap: wrap; gap: 4px}
+.tabs {padding: 14px 0; margin-bottom: 20px; border-bottom: 1px solid var(--line)}
+.paging {justify-content: center; margin: 16px auto}
+main {padding: 28px 0 56px}
+main:focus {outline: none}
+.row {display: flex; align-items: center; flex-wrap: wrap; gap: 12px}
+.heading {margin-bottom: 20px}
+.heading :is(h1,h2) {margin: 0 auto 0 0}
+.stack,.grid {display: grid; align-items: start; gap: var(--gap); grid-template-columns: minmax(0,1fr)}
+.grid {grid-template-columns: repeat(2, minmax(0,1fr))}
+.stack > :is(p,h2),.panel > :first-child {margin-top: 0}
+.stack > :is(p,h2),.panel > :last-child {margin-bottom: 0}
+.panel,.scroll,dialog {background: var(--panel); color: var(--text); border-radius: 16px; border: 1px solid var(--line); min-width: 0}
+.panel,dialog {padding: var(--pad); overflow-wrap: anywhere}
+dialog {width: min(92vw, 520px); max-height: 88dvh}
+dialog::backdrop {background: rgb(26 13 24 / 50%)}
+.login {max-width: 440px; margin: 6vh auto; padding: clamp(20px,4vw,36px)}
+.login h1 {margin-bottom: 8px}
+.login button {width: 100%; margin-top: 8px}
+label,summary {font-size: 14px; font-weight: 550}
+summary {padding: 10px 0}
+details[open] > summary {margin-bottom: 8px}
+details > p {white-space: pre-line}
+details+details {border-top: 1px solid var(--line)}
+button,.button,input,textarea,select {
+  padding: 10px 12px; min-height: 44px; font: inherit; line-height: 1.35; border: 1px solid var(--edge);
+  color: var(--text); background: var(--panel); border-radius: 10px; min-width: 0; max-width: 100%;
+}
+input,select,textarea {display: block; width: 100%; margin-top: 5px; font-weight: 400; font-size: 15px}
+input::placeholder,textarea::placeholder {color: var(--muted)}
+input[type=checkbox],input[type=radio] {display: inline-block; width: 18px; height: 18px; min-height: 0; margin: 0 8px 0 0; vertical-align: middle; accent-color: var(--accent)}
+textarea {resize: vertical; min-height: 105px}
+button,.button {background: var(--accent); color: var(--on); border-color: transparent; padding-inline: 16px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; text-align: center; cursor: pointer}
+button:disabled {background: var(--soft); color: var(--muted); cursor: not-allowed}
+button:not(:disabled):hover,.button:hover {box-shadow: inset 0 0 0 2px var(--on),0 0 0 1px var(--accent)}
+.light {background: var(--panel); border-color: var(--line); color: var(--accent)}
+.light:not(:disabled):hover {background: var(--soft); border-color: var(--accent); box-shadow: none}
+@media (prefers-reduced-motion:no-preference) {
+  button:active:not(:disabled), .button:active {transform: scale(.98)}
+  .tile,.button,button {transition: transform .12s}
+}
+.period {align-items: end; gap: 12px; margin-bottom: 4px}
+.period > a {padding-block: 10px}
+.overview {grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); align-items: stretch}
+.overview h2 {margin-bottom: 0}
+.tiles {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px}
+.tile {color: var(--text)}
+.totals .tile {padding: 14px 16px; border-radius: 12px; display: grid; grid-template-columns: auto 1fr; gap: 8px; background: var(--soft); align-items: center}
+.tile strong {grid-column: 1/-1; font-weight: 500; font-size: 14px}
+.totals .tile b {font-weight: 600; font-size: 32px; letter-spacing: -.04em; line-height: 1.1}
+.totals .tile::after {content:"→" / ""; text-align: right; font-size: 20px}
+.totals .tile:first-child {background: var(--accent); color: var(--on)}
+.totals .tile:hover {outline: 2px solid var(--accent)}
+.queue {display: grid; grid-template-rows: auto repeat(4,1fr)}
+.queue h2 {margin: 0 0 12px 8px}
+.bar {display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 10px 8px; border-radius: 8px; justify-content: space-between}
+.bar b {margin-left: auto}
+.queue b {font-size: 20px; font-weight: 600}
+.queue span[aria-hidden] {color: var(--accent); font-size: 18px}
+.filters {display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px 16px}
+.filters .grid {grid-template-columns: repeat(4, minmax(0,1fr))}
+.filters .primary-filters {grid-template-columns: 1.6fr 1.15fr 1fr 1fr}
+.filters details {grid-column: 1/-1; order: 2}
+.filters details:not([open]) summary {padding-bottom: 0}
+.filters .choices {display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 16px}
+.choices label {padding: 8px 0; cursor: pointer}
+.filters:has(details[open]) > .row {order: 3; grid-column: 1/-1}
+.filters:has(details[open]) .primary-filters {grid-column: 1/-1; grid-template-columns: repeat(4,minmax(0,1fr))}
+.scroll {overflow: auto; max-height: 74dvh}
+table {border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; text-align: left}
+td,th {padding: 12px}
+th {font-weight: 600; color: var(--muted); font-size: 13px; background: var(--soft)}
+.scroll th {position: sticky; top: 0; z-index: 2}
+tbody tr+tr td {border-top: 1px solid var(--line)}
+tbody tr:hover,tbody tr:target {background: var(--tint)}
+table a {color: var(--text); text-decoration: none}
+table a:hover {color: var(--accent); text-decoration: underline}
+table small {display: block; font-size: 13px; margin-top: 4px}
+.counts :is(td,th):not(:first-child) {text-align: right}
+.counts tr td:first-child a {display: block}
+.catalog td:first-child {width: 31%; min-width: 215px}
+.catalog td:first-child a {color: var(--accent)}
+.catalog td:last-child,.catalog td:nth-child(5) {white-space: nowrap}
+.catalog td:nth-child(6) a {color: var(--accent); text-decoration: underline}
+.catalog .light {padding-inline: 12px}
+.workspace-grid {grid-template-columns: minmax(0,1.2fr) minmax(0,1fr)}
+.workspace-grid > form > .grid {grid-template-columns: 1fr 1.15fr .7fr}
+.workspace-grid:has(#draft) {grid-template-columns: minmax(0,.8fr) minmax(0,1.3fr) minmax(0,.9fr)}
+.workspace-grid:has(#draft) > .stack:first-child {grid-column: 1}
+#draft section select {margin-top: 8px}
+#draft .row {position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 12px 0}
+#preview {white-space: pre-line}
+#preview:empty::after {content: "Заполните текст подготовки, чтобы увидеть его здесь."; display: block; margin-top: 16px; color: var(--muted)}
+.matrix {max-height: 65dvh; scroll-padding: 120px 4px 6px 205px}
+.matrix table {table-layout: fixed; min-width: 1190px}
+.matrix :is(th,td) {text-align: center; padding: 4px}
+.matrix thead tr:first-child th {height: 38px; border-bottom: 1px solid var(--line)}
+.matrix thead tr+tr th {hyphens: auto; overflow-wrap: anywhere; top: 38px; height: 60px; font-weight: 500}
+.matrix tr > :first-child:not([colspan]) {position: sticky; left: 0; text-align: left; width: 200px; padding: 8px 12px; border-right: 1px solid var(--line)}
+.matrix th:first-child {z-index: 3}
+.matrix td:first-child {background: var(--panel); z-index: 1}
+.matrix .cell {width: 100%; font-size: 13px; font-weight: 500; padding-inline: 3px; border-radius: 8px; background: var(--soft); color: var(--muted)}
+.matrix .cell[data-status="Да"] {background: var(--tint); color: var(--accent); font-weight: 650}
+.matrix .cell[data-status="Проверить"] {color: var(--warning); background: var(--panel); text-decoration: underline dotted; text-underline-offset: 4px}
+.matrix .cell.reviewed {border-color: var(--accent)}
+.matrix .cell.changed {background: var(--accent); color: var(--on)}
+.matrix-tools > span {margin-right: auto}
+#edit h2 {max-width: 32ch}
+@media(max-width:1150px) {
+  .masthead {gap: 10px}
+  .masthead .brand {margin-right: 0}
+  .brand span {display: none}
+  nav:not(.paging) a {padding-inline: 10px}
+  .filters,.filters .primary-filters,.filters .grid,.filters:has(details[open]) .primary-filters {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .filters > .grid {grid-column: 1/-1}
+  .filters > .row {grid-column: 2; grid-row: 2; justify-content: end}
+  .filters details {grid-column: 1; grid-row: 2; align-self: center}
+  .filters details[open],.filters:has(details[open]) > .row {grid-column: 1/-1; grid-row: auto; justify-content: start}
+  .workspace-grid:has(#draft) {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .workspace-grid:has(#draft) > .stack:last-child {grid-column: 1/-1}
+  .workspace-grid > form > .grid {grid-template-columns: minmax(0,1fr)}
+}
+@media(max-width:950px) {
+  header {position: static}
+  html {scroll-padding-top: 12px}
+  .masthead {flex-wrap: wrap; padding: 10px 0 8px; gap: 4px 10px}
+  .masthead nav {order: 3; width: 100%; justify-content: space-between}
+  .overview {grid-template-columns: minmax(0,1fr)}
+  .grid:not(.primary-filters,.filters .grid,.workspace-grid) {grid-template-columns: minmax(0,1fr)}
+}
+@media(max-width:767px) {
+  :root {--width: calc(100% - 32px); --gap: 12px}
+  .grid,.workspace-grid:has(#draft),.filters:has(details[open]) .primary-filters,.filters,.filters .grid {grid-template-columns: minmax(0,1fr)}
+  .filters > .row,.filters details {grid-column: 1; grid-row: auto; justify-content: start; justify-self: stretch}
+  .filters:not(:has(details[open])) .primary-filters label:not(:first-child) {display: none}
+  .filters > .row {order: 3}
+  .filters > .row button {flex-grow: 1}
+  .filters summary {padding: 8px 0}
+  main {padding: 20px 0 36px}
+  .row {gap: 8px}
+  .heading {margin-bottom: 14px}
+  .heading h1 {width: 100%; margin: 0}
+  .heading a.button,.heading button {padding: 9px 10px}
+  .masthead .brand {font-size: 21px}
+  #menu-button:not([hidden]) {display: inline-flex; order: 2}
+  .masthead:has(#menu-button[aria-expanded=false]) :is(nav,form) {display: none}
+  .masthead form {order: 4; width: 100%}
+  .masthead form button {width: 100%}
+  .masthead nav {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); text-align: center}
+  .masthead button {padding: 8px 12px}
+  .period label {flex: 1 1 42%; min-width: 0}
+  .period > button {min-width: 45%}
+  input,select,textarea {font-size: 16px}
+  .counts :is(td,th) {padding: 10px 4px; font-size: 13px}
+  .counts th {font-size: 12px}
+  .catalog {overflow: visible; max-height: none; border: 0; background: transparent}
+  .catalog :is(table,tbody) {display: block}
+  .catalog thead {position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden}
+  .catalog tr {display: grid; align-items: start; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; background: var(--panel); padding: 16px; border: 1px solid var(--line); border-radius: 16px; margin-bottom: 8px}
+  .catalog td {border: none; padding: 0; overflow-wrap: anywhere}
+  .catalog td:first-child {grid-column: 1/-1; width: 100%; min-width: 0; font-size: 17px}
+  .catalog td::before {content: attr(data-field); display: block; color: var(--muted); font-size: 13px; margin-bottom: 2px}
+  .catalog td:last-child {justify-self: end}
+  .tiles {gap: 6px}
+  .totals .tile {padding: 12px; grid-template-rows: 1fr auto; align-items: start}
+  .totals .tile b {font-size: 26px}
+  .totals .tile::after {display: none}
+  .tile strong {font-size: 13px; align-self: start}
+  .matrix tr > :first-child:not([colspan]) {width: 132px; padding-inline: 8px; overflow-wrap: anywhere}
+  .matrix table {min-width: 1100px}
+  .matrix {scroll-padding-left: 138px; max-height: 62dvh}
+  .tabs {gap: 0}
+  .paging span {font-size: 13px}
+  .paging .button {padding-inline: 8px}
+  .workspace-grid:has(#draft) > .stack:first-child {grid-row: 2}
+  .workspace-grid #draft {grid-row: 1}
+}
+.section-title {margin: 24px 0 12px}
+#result .row {gap: 16px; margin-bottom: 12px}
+@media (max-width:767px) {.show-list tr td:last-child {justify-self: start; white-space: normal}}

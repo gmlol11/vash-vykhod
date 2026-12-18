@@ -14,7 +14,7 @@ desk:
 	python manage.py runserver 127.0.0.1:8765
 check-curator:
 	python manage.py makemigrations --check --dry-run
-	python manage.py test curator.checks tools.check_ticketland_venues --keepdb
+	python manage.py test curator.checks tools.check_ticketland_venues tools.check_stage_catalog --keepdb
 
 .PHONY: check-pilot
 check-pilot:

@@ -1,0 +1,8 @@
+<nav class="tabs" aria-label="Разделы постановки">
+  <a href="/desk/catalog/{{ p.pk }}/{% if back %}?back={{ back|urlencode }}{% endif %}" {% if tab == 'card' %}aria-current="page"{% endif %}>Карточка</a>
+  <a href="/desk/matrix/?pid={{ p.pk|urlencode }}{% if back %}&amp;back={{ back|urlencode }}{% endif %}" {% if tab == 'matrix' %}aria-current="page"{% endif %}>Критерии</a>
+  <a href="/desk/prep/{{ p.pk }}/{% if back %}?back={{ back|urlencode }}{% endif %}" {% if tab == 'prep' %}aria-current="page"{% endif %}>Подготовка</a>
+  {% if tab == 'card' %}
+    <a href="#shows">Показы</a><a href="#history">История</a>
+  {% endif %}
+</nav>

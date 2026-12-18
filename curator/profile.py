@@ -26,6 +26,7 @@ class Profile:
     interests: list
     depth: str
     genres: list
+    catalog_pids: tuple = ()
 
 
 def normalize_profile(payload):
@@ -69,6 +70,11 @@ def normalize_profile(payload):
     seen = payload.get("seen_work_ids", payload.get("seenWorkIds", []))
     if not isinstance(seen, list) or len(seen) > 1000:
         raise ValueError("Проверьте список произведений")
+    pids = payload.get("catalog_pids", [])
+    if not isinstance(pids, list) or len(pids) > 2 or not all(
+        isinstance(k, str) and 0 < len(k) <= 100 for k in pids
+    ):
+        raise ValueError("Выберите один или два спектакля из афиши")
     return Profile(
         company,
         integer("seats", 50) or 1,
@@ -83,7 +89,8 @@ def normalize_profile(payload):
         choices("motives", ["feel", "understand", "discuss", "beauty", "company"]),
         choices("interests", ["acting", "music", "space"]),
         "short" if payload.get("depth") in ("brief", "short") else "full",
-        choices("genres", ["opera", "drama", "ballet", "symph", "art"]),
+        choices("genres", ["opera", "drama", "ballet", "symph", "art", "comedy", "music", "children"]),
+        tuple(pids),
     )
 
 
@@ -97,27 +104,14 @@ def profile_api(request):
 
 @ensure_csrf_cookie
 def viewer(request):
-    html = render_to_string("index.html")
-    for name in (
-        "style.css",
-        "program.css",
-        "hero.webp",
-        "program-logic.js",
-        "service-client.js",
-        "program.js",
-    ):
-        html = html.replace('"' + name + '"', '"/static/viewer/' + name + '"')
-    for script in ("prep-content.js", "auto-prep.js"):
-        html = html.replace(f'<script defer src="{script}"></script>', "")
-    return HttpResponse(html.replace("<body>", '<body data-service="live">'))
+    return HttpResponse(render_to_string("viewer.html"))
 
 
 def works(request):
     return JsonResponse(
         {
             "items": list(
-                Work.objects.filter(production__archived=False)
-                .exclude(production__published={})
+                Work.objects.filter(production__archived=False, production__published__has_key="title")
                 .distinct()
                 .order_by("title")
                 .values("id", "title")

@@ -1,0 +1,53 @@
+:root {
+  color-scheme: light dark;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #211b1e;
+    --panel: #30272c;
+    --ink: #f7ede7;
+    --muted: #cebfc6;
+    --wine: #f2c1d9;
+    --wine-deep: #f9ddec;
+    --line: #5b4753;
+  }
+}
+
+:focus-visible { outline-color: var(--wine); }
+.masthead { min-height: 72px; }
+.masthead a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+.wordmark span { color: inherit; }
+a { color: var(--wine); }
+.back { font-weight: 600; }
+.back:hover { text-decoration: underline; text-underline-offset: .25em; }
+main { max-width: 62rem; margin: auto; padding: clamp(2rem, 6vw, 5rem) 0; overflow-wrap: anywhere; }
+.playbill { display: grid; align-items: start; gap: 1.5rem; }
+.playbill p { max-width: 62ch; }
+.playbill p:first-child, dt, label { color: var(--muted); }
+h1 { margin: .2em 0; font-size: clamp(2.35rem, 5vw, 4.25rem); line-height: 1.08; text-wrap: balance; }
+aside { padding: 1.25rem; border: 1px solid var(--line); background: var(--panel); border-radius: 16px; }
+time { font-weight: 650; }
+dl, dd { margin: 0; }
+dl div { display: flex; justify-content: space-between; gap: 1rem; margin-top: .5rem; }
+dd { text-align: right; }
+aside p { margin-top: .75rem; }
+section { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1.5rem; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.controls h2 { font-size: 2rem; line-height: 1.2; }
+.controls label { display: flex; gap: .75rem; align-items: center; }
+.controls:not(:has(+ #reading h2)) label { display: none; }
+select { width: auto; border-radius: 12px; background: var(--panel); color: var(--ink); border-color: var(--muted); }
+#reading { max-width: 64ch; margin-top: 1rem; line-height: 1.65; }
+#reading h2 { margin: 1.5rem 0 .35rem; font: 650 1.1rem/1.4 system-ui, sans-serif; }
+#reading p { white-space: pre-line; font-size: 1.1rem; }
+#reading a { display: block; width: fit-content; margin-top: .75rem; padding: .6rem 0; text-underline-offset: .25em; }
+
+@media (min-width: 768px) {
+  .playbill { grid-template-columns: minmax(0, 1fr) 19rem; gap: 3rem; }
+}
+@media (max-width: 420px) {
+  .wordmark { font-size: 1.6rem; }
+  .back { font-size: .9rem; }
+}

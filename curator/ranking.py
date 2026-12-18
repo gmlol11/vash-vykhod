@@ -4,7 +4,7 @@ from dataclasses import asdict, dataclass
 
 from django.http import JsonResponse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .criteria import CODES
 from .eligibility import eligible, make_snapshot
@@ -30,7 +30,7 @@ REASONS = dict(
             "эмоциональная разрядка",
             "необычное сценическое решение",
             "подтверждённый исполнитель",
-            "спектакль — лауреат «Золотой маски»",
+            "лауреат «Золотой маски»",
         ],
     )
 )
@@ -48,6 +48,9 @@ def owner(request):
 
 def points(profile, s, weights):
     wanted = set(profile.signals) | {profile.company}
+    if s.get("stage_preview"):
+        motive_signals = {"beauty": "wow", "understand": "classic", "discuss": "avant"}
+        wanted.update(motive_signals[k] for k in profile.motives if k in motive_signals)
     consumed = set()
     if "feel" in profile.motives and "catharsis" in s["codes"]:
         wanted.add("catharsis")
@@ -80,11 +83,43 @@ class RecommendationResult:
     message: str
 
 
+def public_item(s):
+    return dict(pid=s["pid"], title=s["title"], theatre=s["theatre"], dates=[],
+                poster=s.get("poster", ""), preview=s.get("stage_preview", False),
+                age=None if s["age_conflict"] else s["age"], genre=s.get("genre"))
+
+
+@require_GET
+def afisha(request):
+    snapshot = make_snapshot(timezone.now())
+    available = eligible(normalize_profile({}), snapshot)
+    items = {}
+    for s in snapshot.shows:
+        if not s["published"] or not s["active"]:
+            continue
+        item = items.setdefault(s["pid"], public_item(s))
+        reasons = available.excluded.get(s["id"])
+        if reasons:
+            if "age_conflict" in reasons:
+                item["hold"] = "Уточняем возрастное ограничение"
+            elif "stale" in reasons:
+                item["hold"] = "Расписание требует обновления"
+            continue
+        item["dates"].append({k: s[k] for k in ("id", "start", "low", "minutes")})
+    for item in items.values():
+        item["dates"].sort(key=lambda d: d["start"])
+    return JsonResponse({"items": sorted(items.values(), key=lambda item: (
+        item["dates"][0]["start"] if item["dates"] else "z", item["title"]
+    ))})
+
+
 def recommend(profile, snapshot, rules):
     result = eligible(profile, snapshot)
     items = {}
     details = {}
     for s in result.matches:
+        if profile.catalog_pids and s["pid"] not in profile.catalog_pids:
+            continue
         score, why = points(profile, s, rules.weights)
         reasons = [
             REASONS.get(
@@ -108,7 +143,7 @@ def recommend(profile, snapshot, rules):
         )
         item = items.setdefault(
             s["pid"],
-            dict(pid=s["pid"], title=s["title"], theatre=s["theatre"], dates=[]),
+            public_item(s),
         )
         item["dates"].append(date)
 

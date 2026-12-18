@@ -8,6 +8,17 @@ if (document.querySelector("[data-visit]")) {
       const response=await fetch("/api/shows/"+root.dataset.visit+"/prep/?"+params)
       if(!response.ok)throw Error()
       const data=await response.json()
+      if(root.dataset.preview && !data.version && !data.blocks.length){
+        const questions={
+          music:"Прислушайтесь, как меняется музыка при появлении нового героя. Когда она подсказывает больше, чем реплика?",
+          comedy:"Что первым вызывает смех в зале? Понаблюдайте, что делает актёр в паузе после этой шутки.",
+          children:"Выберите один предмет на сцене и следите, как герои им пользуются. К концу спектакля его роль изменилась?",
+          drama:"Выберите героя и понаблюдайте, когда его поступки расходятся со словами. Как это меняет ваше отношение к нему?"
+        }
+        data.blocks.push({label:"Вопрос для просмотра",text:questions[root.dataset.preview]||"Запомните первую картину на сцене. Что изменится в свете, звуке и расположении актёров к финалу?"})
+        if(depth.value==="full") data.blocks.push({label:"После спектакля",text:"Вспомните момент, когда ваше мнение о герое изменилось. Если вы пришли вместе, сравните, какие сцены каждый из вас выбрал бы для разговора по дороге домой."})
+        data.blocks.push({label:"Тестовый материал",text:"Это общая подсказка. Кураторская подготовка к этому спектаклю ещё не опубликована."})
+      }
       root.querySelector("h1").textContent=data.title
       out.textContent=data.blocks.length?"":"Подготовка в работе"
       for(const block of data.blocks){const h=document.createElement("h2"),p=document.createElement("p");h.textContent=block.label;p.textContent=block.text;out.append(h,p)}
