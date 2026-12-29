@@ -36,8 +36,34 @@ if (matrix) matrix.addEventListener("keydown", event => {
   const move = offsets[event.key]
   if (!move) return
   const cell = event.target.closest("td")
+  if(matrix.classList.contains("single")&&matchMedia("(max-width: 1190px)").matches&&move[0]){
+    const cells=[...matrix.querySelectorAll(".cell")]
+    cells[cells.indexOf(event.target)+move[0]]?.focus()
+    event.preventDefault()
+    return
+  }
   const row = cell.parentElement
   const next = row.parentElement.rows[row.sectionRowIndex + move[0]]?.cells[cell.cellIndex + move[1]]
   event.preventDefault()
   next?.querySelector("button")?.focus()
 })
+
+for(const panel of document.querySelectorAll("form[data-protect]")){
+  const error=document.getElementById("card-error")
+  if(panel.dataset.invalid&&error){
+    const field=panel.querySelector('[name="'+panel.dataset.invalid+'"]')
+    if(field){
+      field.setAttribute("aria-invalid","true")
+      field.setAttribute("aria-describedby",error.id)
+      field.closest("fieldset,label").after(error)
+      field.focus()
+    }
+  }
+  let dirty=panel.hasAttribute("data-unsaved")
+  panel.addEventListener("input",()=>{dirty=true})
+  panel.addEventListener("reset",()=>{dirty=false})
+  panel.addEventListener("submit",e=>{if(!e.defaultPrevented)dirty=false})
+  window.addEventListener("beforeunload",e=>{
+    if(dirty){e.preventDefault();e.returnValue=""}
+  })
+}

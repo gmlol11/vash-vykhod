@@ -11,6 +11,15 @@ from django.views.decorators.http import require_POST
 
 from .models import Work
 
+INTERESTS = {"acting": "Актёры", "music": "Музыка", "space": "Сценография"}
+MOTIVES = {
+    "feel": "Испытать сильные эмоции",
+    "understand": "Познакомиться с классикой",
+    "beauty": "Увидеть необычное сценическое решение",
+    "discuss": "Обсудить смелую режиссёрскую трактовку",
+    "company": "Провести время вместе",
+}
+
 
 @dataclass
 class Profile:
@@ -88,8 +97,8 @@ def normalize_profile(payload):
         integer("minutes", 1440),
         [int(k) for k in seen if str(k).isdecimal() and len(str(k)) < 15],
         sorted(set(signals)),
-        choices("motives", ["feel", "understand", "discuss", "beauty", "company"]),
-        choices("interests", ["acting", "music", "space"]),
+        choices("motives", MOTIVES),
+        choices("interests", INTERESTS),
         "short" if payload.get("depth") in ("brief", "short") else "full",
         choices("genres", ["opera", "drama", "ballet", "symph", "art", "comedy", "music", "children"]),
         tuple(pids),

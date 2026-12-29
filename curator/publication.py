@@ -1,4 +1,5 @@
 from dataclasses import asdict, dataclass
+from urllib.parse import urlencode
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -7,6 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .access import can, desk
+from .catalog import back
 from .editor import BLOCKS
 from .models import Change, Draft, Production, Publication, Show
 
@@ -68,7 +70,7 @@ def release_view(request, pid):
             )
     except (ValueError, KeyError, Draft.DoesNotExist) as exc:
         return HttpResponseBadRequest(str(exc))
-    return redirect(f"/desk/prep/{pid}/")
+    return redirect(f"/desk/prep/{pid}/?" + urlencode({"back": back(request)}))
 
 
 @dataclass

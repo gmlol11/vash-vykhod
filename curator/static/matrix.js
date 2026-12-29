@@ -22,6 +22,8 @@ form.onsubmit=e=>{
   pending.set(active,d)
   active.textContent=d.status+' *'
   active.classList.add('changed')
+  const note=active.parentNode.querySelector('.criterion-note p')
+  if(note)note.textContent=d.reason||'Пока нет обоснования'
   dialog.close()
   save.disabled=false
   save.textContent='Сохранить · '+pending.size

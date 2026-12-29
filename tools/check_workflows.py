@@ -70,3 +70,45 @@ class WorksCases(DeskCase):
         works = self.client.get("/api/works/").json()["items"]
         self.assertCountEqual([w["context"] for w in works], ["Сцена", "Театр"])
         self.assertEqual(len({w["id"] for w in works}), 2)
+
+
+class EditingCases(DeskCase):
+    card = "/desk/catalog/garden/"
+    prep = "/desk/prep/garden/"
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def test_multiple_traits_clear_and_preserve_legacy(self):
+        Production.objects.filter(pk=self.p.pk).update(details={"interests": ["legacy"]})
+        data = {"revision": 0, "reason": "Сверка", "traits": 1,
+                "interests": ["acting", "music", "legacy"], "motives": ["beauty", "feel"]}
+        self.assertEqual(self.client.post(self.card, data).status_code, 302)
+        self.p.refresh_from_db()
+        self.assertEqual(self.p.details["interests"], data["interests"])
+        self.assertEqual(self.p.details["motives"], data["motives"])
+        self.assertContains(self.client.get(self.card), 'value="legacy" checked')
+        self.client.post(self.card, {"revision": 1, "reason": "Снять", "traits": 1})
+        self.p.refresh_from_db()
+        self.assertEqual(self.p.details, {"interests": [], "motives": []})
+
+    def test_invalid_trait_and_card_conflict_preserve_input(self):
+        data = {"revision": 0, "reason": "Сверка", "title": "Сад весной", "interests": "acntig"}
+        self.assertContains(self.client.post(self.card, data), 'value="Сад весной"', status_code=409)
+        self.assertEqual(Production.objects.get(pk=self.p.pk).details, {})
+        data.update(revision=7, interests="acting")
+        self.assertContains(self.client.post(self.card, data), 'value="Сад весной"', status_code=409)
+
+    def test_conflict_returns_submitted_text_and_stale_revision(self):
+        data = {"action": "draft", "revision": 0, "intro": "Опорная версия"}
+        self.client.post(self.prep, data)
+        data["intro"] = "Моя правка"
+        response = self.client.post(self.prep, data)
+        self.assertContains(response, ">Моя правка</textarea>", status_code=409)
+        self.assertContains(response, 'name="revision" type="hidden" value="0"', status_code=409)
+        self.assertEqual(self.p.draft.blocks[0]["text"], "Опорная версия")
+
+    def test_back_works_across_tabs(self):
+        for url in (self.prep, "/desk/matrix/?pid=garden"):
+            path = url + ("&" if "?" in url else "?") + "back=%2Fdesk%2Fcatalog%2F%3Fq%3Dsad%23p-garden"
+            self.assertContains(self.client.get(path), 'href="/desk/catalog/?q=sad#p-garden"')

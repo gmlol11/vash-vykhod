@@ -1,21 +1,24 @@
 {% extends "base.html" %}{% load static %}{% block title %}Матрица критериев{% endblock %}{% block content %}
 {% if request.GET.pid and page %}
-  {% for p in page %}<a href="/desk/matrix/">← Все постановки</a>
+  {% for p in page %}<div class="row"><a href="{{ back }}">← {% if "/desk/matrix/" in back %}В матрицу{% elif "/desk/shows/" in back %}К показам{% else %}К каталогу{% endif %}</a>
+  <a href="/desk/catalog/{{ p.pk }}/?back={{ back|urlencode }}">К карточке</a></div>
     <p class="over">{{ p.theatre }} · {{ p.pk }}</p><h1>{{ p.title }}</h1>
-    {% include "project_tabs.html" with tab="matrix" back=request.GET.back %}
+    {% include "project_tabs.html" with tab="matrix" back=back %}
   {% endfor %}
-  <h2>Матрица критериев</h2>
+  <h2>Критерии спектакля</h2>
 {% else %}
   <div class="row heading">
     <h1>Матрица критериев <span class="count">{{ page.paginator.count }}</span></h1>
     <a class="button light" href="/desk/catalog/?{{ query }}">Настроить фильтры</a>
   </div>
 {% endif %}
-<div class="row matrix-tools"><span>Выберите ячейку, чтобы изменить оценку.</span><button id="save" disabled>Сохранить</button>{% if last %}<button class="light" id="undo" data-id="{{ last }}">Отменить операцию № {{ last }}</button>{% endif %}</div>
-<p role="status" id="msg">Ячейки с рамкой проверены куратором. Изменения применятся после сохранения.</p>
-<div class="scroll matrix"><table><thead><tr><th>Театр / постановка</th><th colspan="2">Тематика</th><th colspan="4">Кто пойдёт</th><th colspan="4">Ожидания</th></tr><tr><th>Стр. {{ page.number }}</th>{% for k,v in codes.items %}<th>{{ v }}</th>{% endfor %}</tr></thead><tbody>
+<div class="row matrix-tools"><span>Нажмите на оценку, чтобы её изменить.</span><button id="save" disabled>Сохранить</button>{% if last %}<button class="light" id="undo" data-id="{{ last }}">Отменить операцию № {{ last }}</button>{% endif %}</div>
+<p role="status" id="msg">Рамкой отмечены проверенные оценки. «Н/д» означает, что данных нет. Изменения применятся после сохранения.</p>
+<div class="scroll matrix{% if request.GET.pid %} single{% endif %}"><table><thead><tr><th>Театр / постановка</th><th colspan="2">Тематика</th><th colspan="4">Кто пойдёт</th><th colspan="4">Ожидания</th></tr><tr><th>Стр. {{ page.number }}</th>{% for k,v in codes.items %}<th>{{ v }}</th>{% endfor %}</tr></thead><tbody>
 {% for p in page %}<tr id="m-{{ p.pk }}"><td><a href="/desk/catalog/{{ p.pk }}/?back={{ request.get_full_path|urlencode }}%23m-{{ p.pk }}">{{ p.title }}</a><br><small>{{ p.theatre }}</small></td>
-{% for k,a in p.cells %}<td><button class="cell {% if a.decision %}reviewed{% endif %}" data-pid="{{ p.pk }}" data-code="{{ k }}" data-revision="{{ a.revision }}" data-status="{{ a.decision.status|default:a.proposed }}" data-reason="{{ a.decision.reason|default:a.reason }}" data-source="{{ a.decision.source|default:a.source }}" data-artist="{{ a.decision.artist }}" data-award="{{ a.decision.award }}" data-sole="{{ a.decision.sole }}" data-public="{{ a.published.status }}" title="{{ a.reason }}" aria-label="{{ p.title }} · {{ a.criterion.name }} · {{ a.decision.status|default:a.proposed }}">{{ a.decision.status|default:a.proposed }}</button></td>{% endfor %}</tr>
+{% for k,a in p.cells %}<td>{% if request.GET.pid %}<div class="criterion-title">
+{% ifchanged a.criterion.group %}<small>{{ a.criterion.group }}</small>{% endifchanged %}<b>{{ a.criterion.name }}</b>
+<small>{% if a.decision %}Проверено куратором{% else %}Предварительно{% endif %}</small></div>{% endif %}<button class="cell {% if a.decision %}reviewed{% endif %}" data-pid="{{ p.pk }}" data-code="{{ k }}" data-revision="{{ a.revision }}" data-status="{{ a.decision.status|default:a.proposed }}" data-reason="{{ a.decision.reason|default:a.reason }}" data-source="{{ a.decision.source|default:a.source }}" data-artist="{{ a.decision.artist }}" data-award="{{ a.decision.award }}" data-sole="{{ a.decision.sole }}" data-public="{{ a.published.status }}" title="{{ a.reason }}" aria-label="{{ p.title }} · {{ a.criterion.name }} · {{ a.decision.status|default:a.proposed }}">{{ a.decision.status|default:a.proposed }}</button>{% if request.GET.pid %}<details class="criterion-note"><summary>Обоснование</summary><p>{{ a.decision.reason|default:a.reason|default:"Пока нет обоснования" }}</p></details>{% endif %}</td>{% endfor %}</tr>
 {% empty %}<tr><td colspan="11">Нет постановок для этих фильтров. <a href="/desk/matrix/">Открыть всю матрицу</a></td></tr>{% endfor %}</tbody></table></div>{% include "page_nav.html" %}
 <dialog id="edit" aria-labelledby="edit-title"><form class="stack">{% csrf_token %}<h2 id="edit-title"></h2><small id="live"></small><label>Решение<select name="status">{% for s in states %}<option>{{ s }}</option>{% endfor %}</select></label>
 <label>Основание или вопрос<textarea name="reason"></textarea></label><label>Источник<input name="source"></label>

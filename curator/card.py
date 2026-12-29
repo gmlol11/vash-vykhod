@@ -7,6 +7,23 @@ from .access import can, desk
 from .catalog import back, number
 from .catalog_import import instant, source_show
 from .models import Change, Production, Show, SourceLink
+from .profile import INTERESTS, MOTIVES
+
+TRAITS = {"interests": ("Интересы", INTERESTS), "motives": ("Мотивы", MOTIVES)}
+
+
+def trait_values(patch, key, details):
+    if "traits" in patch:
+        return list(dict.fromkeys(patch.getlist(key)))
+    if key in patch:
+        return [v.strip() for v in patch[key].split(",") if v.strip()]
+    return details.get(key, [])
+
+
+class InvalidField(ValueError):
+    def __init__(self, field, message):
+        super().__init__(message)
+        self.field = field
 
 FIELDS = ["title", "stage", "minutes", "age", "age_check", "details", "published"]
 EXTRA = {
@@ -50,27 +67,31 @@ def edit_card(pid, patch, revision, actor):
     old = snapshot(p)
     reason = patch.get("reason", "").strip()
     if not reason:
-        raise ValueError("Нужна причина правки")
+        raise InvalidField("reason", "Укажите причину изменения")
     for k in ("title", "stage"):
         if k in patch:
             setattr(p, k, patch[k].strip())
     if not p.title:
-        raise ValueError("Укажите название")
+        raise InvalidField("title", "Укажите название спектакля")
     for k, limit in [("minutes", 1440), ("age", 99)]:
         if k in patch:
             v = number(patch[k], limit)
             if patch[k] and (v is None or k == "minutes" and not v):
-                raise ValueError("Проверьте возраст и длительность")
+                raise InvalidField(k, "Допустимый возраст от 0 до 99 лет" if k == "age"
+                                   else "Укажите от 1 до 1440 минут")
             setattr(p, k, v)
     p.details = {**p.details, **{k: patch[k].strip() for k in EXTRA if k in patch}}
-    for key in ["interests", "motives"]:
-        if key in patch:
-            p.details[key] = [x.strip() for x in patch[key].split(",") if x.strip()]
+    for key, (label, options) in TRAITS.items():
+        if key in patch or "traits" in patch:
+            values = trait_values(patch, key, p.details)
+            if set(values).difference(options, p.details.get(key, [])):
+                raise InvalidField(key, f"Выберите значения из списка «{label}»")
+            p.details[key] = values
     if patch.get("resolve") and p.age is not None:
         p.age_check = "Проверено"
     if publish:
         if p.age_check == "Расхождение":
-            raise ValueError("Сверьте возраст")
+            raise InvalidField("age", "Сверьте возраст с театром и подтвердите проверку")
         p.published = {k: getattr(p, k) for k in FIELDS[:4]}
         p.published.update(
             {
@@ -144,6 +165,8 @@ def undo(pid, revision, actor):
 @desk()
 def card(request, pid):
     error = ""
+    field = ""
+    conflict = False
     if request.method == "POST":
         f = request.POST
         rev = number(f.get("revision"))
@@ -165,10 +188,21 @@ def card(request, pid):
                 edit_card(pid, f, rev, request.user)
             return redirect(request.get_full_path())
         except Conflict:
-            error = "Карточка изменилась. Ниже актуальная версия. Ваши значения показаны для сравнения."
+            conflict = True
+            error = "Постановку уже изменили. Ваш ввод сохранён на экране. Сравните с новой версией."
         except ValueError as exc:
             error = str(exc)
+            field = getattr(exc, "field", "")
     p = get_object_or_404(Production, pk=pid)
+    submitted = request.POST if error and request.POST.get("action") not in ("undo", "accept", "reject") else {}
+    values = {k: submitted.get(k, getattr(p, k)) for k in FIELDS[:4]}
+    traits = []
+    for key, (label, options) in TRAITS.items():
+        chosen = trait_values(submitted, key, p.details)
+        tags = [(code, name, code in chosen) for code, name in options.items()]
+        tags.extend((code, f"Ранее записано · {code}", code in chosen)
+                    for code in p.details.get(key, []) if code not in options)
+        traits.append((key, label, tags))
     return render(
         request,
         "card.html",
@@ -176,10 +210,8 @@ def card(request, pid):
             p=p,
             back=back(request),
             error=error,
-            attempted={
-                k: v for k, v in request.POST.items() if k in EXTRA or k in FIELDS[:4]
-            },
-            extras=[(k, v, p.details.get(k, "")) for k, v in EXTRA.items()],
+            values=values, traits=traits, field=field, conflict=conflict, submitted=submitted,
+            extras=[(k, v, submitted.get(k, p.details.get(k, ""))) for k, v in EXTRA.items()],
             publisher=can(request.user, "publish"),
             shows=p.shows.order_by("start"),
             history=p.changes.order_by("-pk")[:40],

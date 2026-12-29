@@ -245,3 +245,25 @@ table small {display: block; font-size: 13px; margin-top: 4px}
 .section-title {margin: 24px 0 12px}
 #result .row {gap: 16px; margin-bottom: 12px}
 @media (max-width:767px) {.show-list tr td:last-child {justify-self: start; white-space: normal}}
+
+.traits {border:0; border-top:1px solid var(--line); margin:0; padding:8px 0 0; min-width:0}
+.traits legend {font-weight:600; padding:0 12px 0 0}
+.traits label {display:flex; align-items:center; padding:10px 0; cursor:pointer; font-weight:400; min-height:42px}
+.traits input {flex-shrink:0}
+[aria-invalid=true] {border-color:var(--warning); box-shadow:0 0 0 1px var(--warning)}
+.criterion-title,.criterion-note {display:none}
+@media (max-width: 1190px) {
+  .matrix-tools:has(+ #msg + .matrix.single):has(#save:enabled) {position:sticky; top:68px; background:var(--panel); z-index:3; padding-block:8px; border-bottom:1px solid var(--line)}
+  .matrix-tools:has(#save:enabled)>span {display:none}
+  .matrix.single td {scroll-margin-top:160px}
+  .matrix.single {overflow:visible; max-height:none}
+  .matrix.single :is(table,tbody) {display:block; min-width:0; width:100%}
+  .matrix.single thead,.matrix.single tr>td:first-child {display:none}
+  .matrix.single tr {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr))}
+  .matrix.single td {display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:5px 12px; text-align:left; padding:14px; white-space:normal; overflow-wrap:anywhere; width:auto}
+  .criterion-title,.criterion-note,.criterion-title small {display:block}
+  .criterion-title b {font-size:16px}
+  .criterion-note {grid-column:1/-1}
+  .criterion-note summary {font-weight:400; color:var(--accent); padding-block:8px}
+  .matrix.single .cell {min-width:94px; min-height:44px; padding:8px; font-size:14px}
+}

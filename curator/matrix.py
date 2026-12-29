@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from .access import can, desk
 from .card import Conflict
-from .catalog import select_catalog
+from .catalog import back, select_catalog
 from .criteria import CODES, STATES
 from .models import Assessment, Change
 
@@ -201,6 +201,7 @@ def matrix(request):
         "matrix.html",
         dict(
             page=page,
+            back=back(request),
             codes=CODES,
             states=STATES,
             query=params.urlencode(),

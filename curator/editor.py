@@ -2,6 +2,7 @@ import json
 import os
 from urllib.request import Request, urlopen
 
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
@@ -11,6 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from .access import can, desk
 from .card import Conflict
+from .catalog import back
 from .models import Change, Draft, Production, Source
 
 BLOCKS = {
@@ -113,6 +115,8 @@ def editor(request, pid):
     d = Draft.objects.filter(production=p).first() or Draft(production=p)
     f = request.POST
     error = ""
+    conflict = False
+    blocks = None
     suggestions = None
     if request.method == "POST":
         action = f.get("action")
@@ -142,20 +146,32 @@ def editor(request, pid):
                 if action == "review":
                     p.prep_status = "На проверке"
                     p.save(update_fields=["prep_status"])
+                messages.success(request, "Подготовка отправлена на проверку" if action == "review"
+                                 else f"Черновик сохранён · редакция {d.revision}")
                 return redirect(request.get_full_path())
         except (ValidationError, ValueError, KeyError):
-            return HttpResponseBadRequest("Проверьте ссылку, автора, текст и показ")
+            if action == "source":
+                return HttpResponseBadRequest("Проверьте ссылку, автора и факт")
+            error = "Не удалось сохранить. Проверьте источник и показ. Введённый текст остался в форме."
         except Conflict:
-            error = "Открыта старая версия. Скопируйте свой текст и обновите редактор."
+            conflict = True
+            error = "Черновик изменён в другой вкладке. Ваш текст остался в форме. Сравните с новой редакцией."
     current = {b["kind"]: b for b in d.blocks}
     if not d.pk:
         current["intro"] = {"text": (p.raw.get("legacy") or {}).get("synopsis", "")}
+    if error and blocks is not None:
+        current = {b["kind"]: b for b in blocks}
     return render(
         request,
         "editor.html",
         dict(
             p=p,
             d=d,
+            back=back(request),
+            revision=f.get("revision") if error else d.revision,
+            conflict=conflict,
+            short_ai=bool(os.getenv("VV_AI_KEY") and os.getenv("VV_AI_MODEL")
+                          and os.getenv("VV_AI_ENDPOINT", "").startswith("https://")),
             sources=find_sources(pid, request.GET.get("q", "")),
             all_sources=p.sources.all(),
             shows=p.shows.all(),
