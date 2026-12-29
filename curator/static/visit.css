@@ -37,11 +37,13 @@ section { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1.5r
 .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
 .controls h2 { font-size: 2rem; line-height: 1.2; }
 .controls label { display: flex; gap: .75rem; align-items: center; }
-.controls:not(:has(+ #reading h2)) label { display: none; }
+.controls:not(:has(+ #reading :is(h2,button))) label { display: none; }
 select { width: auto; border-radius: 12px; background: var(--panel); color: var(--ink); border-color: var(--muted); }
 #reading { max-width: 64ch; margin-top: 1rem; line-height: 1.65; }
 #reading h2 { margin: 1.5rem 0 .35rem; font: 650 1.1rem/1.4 system-ui, sans-serif; }
 #reading p { white-space: pre-line; font-size: 1.1rem; }
+#reading button { cursor:pointer; padding: .8rem 1rem; min-height:44px; background:var(--panel); color:var(--wine); border:1px solid var(--muted); border-radius:12px; font:inherit; }
+#reading { overflow-wrap:anywhere; }
 #reading a { display: block; width: fit-content; margin-top: .75rem; padding: .6rem 0; text-underline-offset: .25em; }
 
 @media (min-width: 768px) {

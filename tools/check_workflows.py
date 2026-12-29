@@ -112,3 +112,142 @@ class EditingCases(DeskCase):
         for url in (self.prep, "/desk/matrix/?pid=garden"):
             path = url + ("&" if "?" in url else "?") + "back=%2Fdesk%2Fcatalog%2F%3Fq%3Dsad%23p-garden"
             self.assertContains(self.client.get(path), 'href="/desk/catalog/?q=sad#p-garden"')
+
+
+class ArticleCases(DeskCase):
+    url = "/desk/prep/garden/generate/"
+    prep = "/desk/prep/garden/"
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def test_select_and_expand_templates(self):
+        from curator.articles import FORMATS, render_prompt
+        self.assertEqual(len(FORMATS), 12)
+        self.assertEqual(len({t.file for t in FORMATS.values()}), 8)
+        self.assertNotIn("mask", FORMATS)
+        self.assertEqual({code for code, fmt in FORMATS.items() if fmt.file == "shared"},
+                         {"friends", "mother_daughter", "parents", "couple", "catharsis"})
+        for code, spec in FORMATS.items():
+            first = "Название спектакля: [УКАЗАТЬ]\nТеатр: [УКАЗАТЬ]"
+            original = first + "\nТеатральный сезон: 2026-2027\nТекст"
+            if code == "star":
+                original = original.replace("[УКАЗАТЬ]", "А.Збруев", 1).replace("[УКАЗАТЬ]", "Ленком")
+                original += "\nПример «А. Збруев…» в «Ленкоме»"
+            if code == "child_7_11":
+                original += "\nНазвание: [УКАЗАТЬ]\nТеатр: [УКАЗАТЬ]"
+            out = render_prompt(original, spec, "Сад", "Сцена")
+            self.assertNotIn("[УКАЗАТЬ]", out)
+            self.assertIn("Название спектакля: Сад\nТеатр: Сцена", out)
+            self.assertEqual(out.count("Театр: Сцена"), 2 if code == "child_7_11" else 1)
+            if code == "star":
+                self.assertIn("Пример «А. Збруев…»", out)
+        with self.assertRaises(ValueError):
+            render_prompt("неверный файл", FORMATS["classic"], "А", "Б")
+
+    def test_manual_overrides_proposal(self):
+        from curator.articles import article_options
+        from curator.models import Assessment, Criterion
+        for code, status in (("avant", "Нет"), ("parents", "Да"), ("wow", ""), ("mask", "Да")):
+            criterion, _ = Criterion.objects.get_or_create(
+                code=code, defaults={"name": code, "order": 1, "group": "test"})
+            Assessment.objects.create(production=self.p, criterion=criterion, proposed="Да",
+                                      decision={"status": status} if status else {})
+        suggested = article_options(self.p)["recommended"]
+        self.assertEqual({o["code"] for o in suggested}, {"parents", "wow"})
+        self.assertTrue(any("Предварительно" in o["basis"] for o in suggested))
+
+    @patch("curator.articles.call_openai")
+    def test_denied_or_unsupported_never_sends(self, call):
+        from django.test import Client
+        from django.core.cache import cache
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.user)
+        self.assertEqual(csrf.post(self.url, {"category": "classic"}).status_code, 403)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        for code in ("mask", "../test", "unknown", ""):
+            self.assertEqual(self.client.post(self.url, {"category": code}).status_code, 400)
+        with patch.dict("os.environ", OPENAI_API_KEY=""):
+            self.assertEqual(self.client.post(self.url, {"category":"wow"}).status_code, 503)
+        cache.set("article:garden", True, 60)
+        self.addCleanup(cache.delete, "article:garden")
+        with patch.dict("os.environ", OPENAI_API_KEY="mock"):
+            self.assertEqual(self.client.post(self.url, {"category": "wow"}).status_code, 429)
+        self.client.force_login(get_user_model().objects.create_user(username="reader"))
+        self.assertEqual(self.client.post(self.url, {"category": "wow"}).status_code, 403)
+        call.assert_not_called()
+
+    @patch.dict("os.environ", OPENAI_API_KEY="fake-private")
+    @patch("curator.articles.load_prompt", return_value=("PRIVATE TEMPLATE", "version1"))
+    @patch("curator.articles.call_openai")
+    def test_preview_save_and_publication(self, call, load):
+        from curator.publication import publish, read_prep
+        from curator.models import Draft, Publication
+        text = "А" * 2100
+        call.return_value = (text, [{"url": "https://example.org/", "title": "Сайт", "offset": 14}])
+        reply = self.client.post(self.url, {"category": "classic", "title": "Чужая карточка"})
+        self.assertEqual(reply.status_code, 200)
+        for value in (b"fake-private", b"PRIVATE TEMPLATE"):
+            self.assertNotIn(value, reply.content)
+        self.assertFalse(Draft.objects.exists())
+        self.assertFalse(Publication.objects.exists())
+        data = {"action": "draft", "revision": 0, "article": text, "article_meta": reply.json()["meta"]}
+        self.assertEqual(self.client.post(self.prep, data).status_code, 302)
+        draft = Draft.objects.get()
+        self.assertEqual(draft.blocks[0]["article"]["category"], "classic")
+        with self.assertRaises(ValueError):
+            publish(draft,self.user)
+        source = self.p.sources.create(url="https://example.com", author="Театр", fact="Сад")
+        self.client.post(self.prep, {**data, "article": "А\r\n" * 1250 + "А", "revision": 1,
+                                     "src_article": source.pk})
+        draft.refresh_from_db()
+        with self.assertRaises(ValueError):
+            publish(draft,self.user)
+        text = "А\n" * 1249 + "АА"
+        self.client.post(self.prep, {**data, "article": text.replace("\n","\r\n"), "revision": 2,
+                                     "src_article": source.pk})
+        draft.refresh_from_db()
+        publish(draft, self.user)
+        full = read_prep(self.show.pk,"full",[])
+        self.assertEqual(full.blocks[0]["text"], text)
+        self.assertNotIn("article", full.blocks[0])
+        short = read_prep(self.show.pk,"short",[])
+        self.assertFalse(short.blocks)
+        self.assertTrue(short.has_article)
+        self.assertEqual(self.client.post(self.prep, {**data, "revision": 3, "article_meta": "changed"}).status_code, 409)
+        draft.refresh_from_db()
+        self.assertEqual(draft.revision, 3)
+
+    @patch.dict("os.environ", OPENAI_API_KEY="fixture-value")
+    @patch("curator.articles.load_prompt", return_value=("private prompt", "version1"))
+    @patch("curator.articles.HTTPSConnection")
+    def test_quota_and_timeout_do_not_leak_or_block_retry(self, connection, load):
+        response = connection.return_value.getresponse.return_value
+        response.status = 429
+        response.read.return_value = b'{"error":{"code":"insufficient_quota","message":"fixture-value"}}'
+        first = self.client.post(self.url, {"category": "wow"})
+        self.assertEqual(first.status_code, 502)
+        self.assertIn("баланс", first.json()["error"])
+        self.assertNotIn(b"fixture-value", first.content)
+        connection.return_value.getresponse.side_effect = TimeoutError("private prompt")
+        retry = self.client.post(self.url, {"category": "wow"})
+        self.assertEqual(retry.status_code, 504)
+        self.assertNotIn(b"private prompt", retry.content)
+        self.assertEqual(connection.return_value.close.call_count, 2)
+
+    def test_web_citations_and_incomplete_output(self):
+        from curator.articles import extract_article
+        link = "([Театр](https://theatre.example/))"
+        part = {"type":"output_text", "text":"Сцена. " + link + "\n\nЗал.", "annotations":[
+            {"type":"url_citation", "url":"https://theatre.example/", "title":"Театр",
+             "start_index":7, "end_index":7+len(link)},
+            {"type":"url_citation", "url":"javascript:alert(1)", "title":"чужой"}]}
+        answer = {"status":"completed","output":[{"type":"web_search_call","status":"completed"},
+                   {"type":"message","content":[part]}]}
+        text, refs = extract_article(answer)
+        self.assertEqual(text,"Сцена.\n\nЗал.")
+        self.assertEqual(len(refs),1)
+        self.assertLessEqual(refs[0]["offset"],7)
+        for invalid in ({}, {"status":"incomplete"}, {"status":"completed","output":[answer["output"][1]]}):
+            with self.assertRaises(ValueError):
+                extract_article(invalid)

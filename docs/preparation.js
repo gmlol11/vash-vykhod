@@ -1,13 +1,17 @@
 if (document.querySelector("[data-visit]")) {
   const root=document.querySelector("[data-visit]"), out=document.querySelector("#reading"), depth=document.querySelector("#depth")
   const params=new URLSearchParams(location.search)
+  let readingRequest=0
   depth.value=params.get("depth")==="short"?"short":"full"
   async function loadVisit(){
+    const requestId=++readingRequest
     params.set("depth",depth.value)
+    out.setAttribute("aria-busy","true")
     try {
       const response=await fetch("/api/shows/"+root.dataset.visit+"/prep/?"+params)
       if(!response.ok)throw Error()
       const data=await response.json()
+      if(requestId!==readingRequest)return
       if(root.dataset.preview && !data.version && !data.blocks.length){
         const questions={
           music:"Прислушайтесь, как меняется музыка при появлении нового героя. Когда она подсказывает больше, чем реплика?",
@@ -20,10 +24,26 @@ if (document.querySelector("[data-visit]")) {
         data.blocks.push({label:"Тестовый материал",text:"Это общая подсказка. Кураторская подготовка к этому спектаклю ещё не опубликована."})
       }
       root.querySelector("h1").textContent=data.title
-      out.textContent=data.blocks.length?"":"Подготовка в работе"
+      out.textContent=data.blocks.length||data.has_article?"":"Подготовка в работе"
+      if(depth.value==="short"&&data.has_article){
+        const open=document.createElement("button")
+        open.type="button"
+        open.textContent="Прочитать статью целиком"
+        open.onclick=()=>{depth.value="full";loadVisit()}
+        out.append(open)
+      }
       for(const block of data.blocks){const h=document.createElement("h2"),p=document.createElement("p");h.textContent=block.label;p.textContent=block.text;out.append(h,p)}
       for(const link of data.links){const a=document.createElement("a");a.href=link;a.textContent="Материалы театра";out.append(a)}
-    }catch{out.textContent="Материал пока недоступен."}
+    }catch{
+      if(requestId!==readingRequest)return
+      out.textContent="Материал пока недоступен. "
+      const retry=document.createElement("button")
+      retry.textContent="Повторить"
+      retry.onclick=loadVisit
+      out.append(retry)
+    }finally{
+      if(requestId===readingRequest)out.removeAttribute("aria-busy")
+    }
   }
   depth.onchange=loadVisit;loadVisit()
 } else {

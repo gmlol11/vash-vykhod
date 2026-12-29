@@ -10,6 +10,14 @@ function draw(){
     text.textContent=block.value
     preview.append(title,text)
   }
+  if(document.querySelector('#depth').value==='short'&&form.elements.article.value.trim()){
+    const open=document.createElement("button")
+    open.type="button"
+    open.className="light"
+    open.textContent="Прочитать статью целиком"
+    open.onclick=()=>{document.querySelector("#depth").value="full";draw()}
+    preview.prepend(open)
+  }
 }
 document.addEventListener('input',draw)
 for (const b of document.querySelectorAll('.accept')) b.onclick=()=>{
@@ -36,11 +44,20 @@ function draftChanged(){
 if(edited)draftChanged()
 form.addEventListener("input",draftChanged)
 publish?.addEventListener("submit",e=>{
-  if(edited){
-    e.preventDefault()
-    draftStatus.textContent="Перед публикацией сохраните изменения"
-    draftStatus.scrollIntoView({block:"center"})
-  }
+  const error=document.querySelector("#publish-error")
+  const blocks=[...form.querySelectorAll("textarea")].filter(t=>t.value.trim())
+  const missing=blocks.find(t=>!form.elements["src_"+t.name].value)
+  let message=""
+  if(edited)message="Сначала сохраните изменения в редакторе."
+  else if(publish.elements.version.value)return
+  else if(!Number(form.elements.revision.value)||!blocks.length)message="Сохраните непустой черновик перед публикацией."
+  else if(form.elements.article.hasAttribute("data-wrong-length"))message="Скорректируйте длину статьи по подсказке под текстом."
+  else if(missing)message="Выберите источник для блока «"+missing.dataset.label+"» и сохраните черновик."
+  if(!message)return
+  e.preventDefault()
+  error.textContent=message
+  error.hidden=false
+  error.scrollIntoView({block:"center"})
 })
 async function updateSources(e){
   e.preventDefault()

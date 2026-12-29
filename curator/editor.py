@@ -11,11 +11,13 @@ from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .access import can, desk
+from .articles import FORMATS, MAX_TEXT, article_metadata, article_options, article_token
 from .card import Conflict
 from .catalog import back
 from .models import Change, Draft, Production, Source
 
 BLOCKS = {
+    "article": "Статья к спектаклю",
     "intro": "Контекст",
     "watch": "На что обратить внимание",
     "before": "Вопрос перед началом",
@@ -52,6 +54,8 @@ def save_draft(pid, blocks, revision, actor):
     for b in blocks:
         if b.get("kind") not in BLOCKS or not b.get("text", "").strip():
             raise ValueError("Пустой блок")
+        if b["kind"] == "article" and len(b["text"]) > MAX_TEXT:
+            raise ValueError("Слишком длинная статья")
         if b.get("source") and not p.sources.filter(pk=b["source"]).exists():
             raise ValueError("Источник другой постановки")
         if b.get("show") and not p.shows.filter(pk=b["show"]).exists():
@@ -134,11 +138,14 @@ def editor(request, pid):
                 return redirect(request.get_full_path())
             blocks = []
             for key in BLOCKS:
-                if text := f.get(key, "").strip():
+                if text := f.get(key, "").replace("\r\n", "\n").strip():
                     block = dict(kind=key, text=text, source=f.get("src_" + key, ""))
                     if key == "cast":
                         block.update(show=f.get("show", ""), artist=f.get("artist", ""))
                     blocks.append(block)
+            for block in blocks:
+                if block["kind"] == "article" and f.get("article_meta"):
+                    block["article"] = article_metadata(pid, f["article_meta"])
             d = save_draft(pid, blocks, int(f["revision"]), request.user)
             if action == "suggest":
                 suggestions = suggest(d)
@@ -161,6 +168,8 @@ def editor(request, pid):
         current["intro"] = {"text": (p.raw.get("legacy") or {}).get("synopsis", "")}
     if error and blocks is not None:
         current = {b["kind"]: b for b in blocks}
+    meta = current.get("article", {}).get("article")
+    generator = article_options(p)
     return render(
         request,
         "editor.html",
@@ -170,6 +179,10 @@ def editor(request, pid):
             back=back(request),
             revision=f.get("revision") if error else d.revision,
             conflict=conflict,
+            generator=generator,
+            article_token=article_token(pid, meta) if meta else "",
+            article_category=meta["category"] if meta else "",
+            article_format=FORMATS.get(meta["category"]) if meta else None,
             short_ai=bool(os.getenv("VV_AI_KEY") and os.getenv("VV_AI_MODEL")
                           and os.getenv("VV_AI_ENDPOINT", "").startswith("https://")),
             sources=find_sources(pid, request.GET.get("q", "")),

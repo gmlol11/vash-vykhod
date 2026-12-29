@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .access import can, desk
+from .articles import FORMATS
 from .catalog import back
 from .editor import BLOCKS
 from .models import Change, Draft, Production, Publication, Show
@@ -20,6 +21,10 @@ def release(pid, blocks, actor):
     if not blocks:
         raise ValueError("Подготовка пуста")
     for block in blocks:
+        if block["kind"] == "article" and block.get("article"):
+            fmt = FORMATS[block["article"]["category"]]
+            if not fmt.low <= len(block["text"].strip()) <= fmt.high:
+                raise ValueError(f"Исправьте объём статьи. Нужно от {fmt.low} до {fmt.high} знаков.")
         if not block.get("source") or not p.sources.filter(pk=block["source"]).exists():
             raise ValueError("У каждого блока должен быть проверенный источник")
         if block["kind"] == "cast" and not (
@@ -80,6 +85,7 @@ class PublicPrep:
     blocks: list
     links: list
     title: str
+    has_article: bool = False
 
 
 def read_prep(show_id, depth, interests):
@@ -96,6 +102,7 @@ def read_prep(show_id, depth, interests):
     v = p.versions.last()
     blocks = []
     links = []
+    has_article = bool(v and any(b["kind"] == "article" for b in v.blocks))
     if v:
         for b in v.blocks:
             k = b["kind"]
@@ -111,16 +118,17 @@ def read_prep(show_id, depth, interests):
             ):
                 continue
             blocks.append({"label": BLOCKS[k], "text": b["text"]})
-        if not blocks and depth == "short":
+        if not blocks and not has_article and depth == "short":
             return read_prep(show_id, "full", interests)
-    if not blocks and p.published.get("official", "").startswith("https://"):
+    if not blocks and not has_article and p.published.get("official", "").startswith("https://"):
         links.append(p.published["official"])
     return PublicPrep(
-        "ready" if blocks else "preparing",
+        "ready" if blocks or has_article else "preparing",
         v.pk if v else None,
         blocks,
         links,
         p.published["title"],
+        has_article,
     )
 
 

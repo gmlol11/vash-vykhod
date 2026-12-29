@@ -32,8 +32,10 @@ from curator.matrix import matrix
 urlpatterns += [path("desk/matrix/", matrix)]
 
 from curator.editor import editor
+from curator.articles import generate
 
 urlpatterns += [path("desk/prep/<str:pid>/", editor)]
+urlpatterns += [path("desk/prep/<str:pid>/generate/", generate)]
 from curator.publication import prep_api, public_page, release_view
 
 urlpatterns += [
