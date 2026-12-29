@@ -166,6 +166,33 @@ class GenerationTests(DeskCase):
         self.assertEqual(budget()["held"], 0)
         self.assertEqual(len(ArticleVariant.objects.get().block["text"]),3100)
 
+    def test_identity_uses_confirmed_public_fields_only(self, send, load):
+        from curator.articles import identity
+        self.p.theatre.name = "ТТД"
+        self.p.link.data = dict(venue="Театр Терезы Дуровой", organizer="Театриум",
+                                ticketlandTitle="Сад", url="https://www.ticketland.ru/teatry/garden?secret=1",
+                                note="PRIVATE", performances=["PRIVATE"])
+        theatre, facts = identity(self.p)
+        self.assertEqual(theatre, "Театр Терезы Дуровой")
+        self.assertIn("Театриум", facts)
+        self.assertIn("https://www.ticketland.ru/teatry/garden", facts)
+        self.assertNotIn("secret", facts)
+        self.assertNotIn("PRIVATE", facts)
+        self.p.theatre.name = "Труппа"
+        self.assertEqual(identity(self.p)[0], "Труппа")
+        self.p.link.confirmed = False
+        self.assertEqual(identity(self.p), ("Труппа", ""))
+
+    def test_clarification_is_not_an_article_even_after_search(self, send, load):
+        data = response()
+        data["output"][-1]["content"][0]["text"] = "Уточните, пожалуйста, о какой постановке идёт речь?"
+        send.return_value = data
+        with self.assertRaises(ValueError):
+            generate_one(self.p, "parents", basis="candidate")
+        self.assertFalse(ArticleVariant.objects.exists())
+        self.assertEqual(Generation.objects.get().state, "invalid")
+        self.assertEqual(budget()["spent"], Decimal("0.01156"))
+
     def test_edit_locks_revision_and_counts_both_requests(self, send, load):
         from curator.articles import polish_one
         send.return_value = response(3200)
