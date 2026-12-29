@@ -208,3 +208,36 @@ class GuideCase(DeskCase):
         self.assertEqual(self.a.guide, {})
         self.assertEqual(self.action("publish").status_code, 400)
         self.assertEqual(self.a.published, original)
+
+    @patch.dict("os.environ", {"OPENAI_API_KEY": "fixture"})
+    @patch("curator.articles.call_openai")
+    def test_curator_shortens_preview_without_changing_existing_text(self, send):
+        original = self.a.block["text"]
+        long_text = "\n\n".join(["Разговор о доме. " * 18] * 9).strip()
+        compact = {f"p{i}": "Разговор о доме. " * 4 for i in range(9)}
+        send.return_value = answer(compact)
+        def shorten(text):
+            return self.client.post("/desk/prep/garden/generate/", {
+                "category": "parents", "action": "shorten", "text": text})
+        self.assertEqual(shorten(original).status_code, 400)
+        send.assert_not_called()
+        result = shorten(long_text).json()
+        self.assertTrue(2000 <= len(result["text"]) <= 2500)
+        self.assertTrue(send.call_args.kwargs["editing"])
+        self.assertTrue(send.call_args.kwargs["compact"])
+        self.assertIn("₽", result["cost"])
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.block["text"], original)
+        self.assertEqual(Generation.objects.get().usage["edits"], 1)
+
+    def test_catalog_and_dashboard_count_variants_without_mutating_shared_status(self):
+        from django.utils.timezone import now
+        from curator.catalog import select_catalog
+        for summary in [False, True]:
+            self.assertFalse(select_catalog({"prep": "Нет текста"}, now(), summary=summary).exists())
+            self.assertTrue(select_catalog({"prep": "Черновик"}, now(), summary=summary).exists())
+        self.publish_both()
+        self.assertEqual(select_catalog({"prep": "Опубликовано"}, now()).get().prep_display, "Опубликовано")
+        self.assertEqual(select_catalog({"prep": "Опубликовано"}, now(), summary=True).count(), 1)
+        self.p.refresh_from_db()
+        self.assertEqual(self.p.prep_status, "Нет текста")

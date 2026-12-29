@@ -15,8 +15,12 @@
     <form id="variant-form" class="stack">
       <h2 id="variant-heading">Редактор статьи</h2>
       <label>Текст статьи<textarea id="variant-text" required maxlength="8000" aria-describedby="variant-count" autofocus></textarea></label>
-      <strong id="variant-count"></strong>
-      <p>Изменения сохранятся только в этой категории. Общий черновик и публикация останутся без изменений.</p>
+      <div class="row"><strong id="variant-count"></strong>
+        <button type="button" class="light" id="shorten-variant" hidden>Сократить с ИИ</button>
+        <button type="button" class="light" id="undo-shorten" hidden>Вернуть исходный текст</button>
+        <span id="shorten-status" role="status"></span>
+      </div>
+      <p>Изменения сохранятся только в этой категории. После изменения текста заполните подсказки заново. Предыдущая публикация останется доступной.</p>
       <div id="variant-error" class="notice" role="alert" hidden></div>
       <div class="row"><button id="save-variant">Сохранить статью</button><button type="button" class="light" id="cancel-variant">Отмена</button></div>
     </form>

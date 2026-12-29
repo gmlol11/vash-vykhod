@@ -396,6 +396,35 @@ def generate_one(p, code, *, basis=""):
                 cost=f"{entry.cost_usd * RUB:.2f} ₽" if entry.cost_usd is not None else "На сверке")
 
 
+def edit_text(entry, text, fmt, compact):
+    response = None
+    try:
+        response = call_openai(text, fmt, editing=True, compact=compact)
+        edited, _ = extract_article(response, editing=True)
+        return (fit_paragraphs(text, edited, fmt) if compact else edited), response
+    except ProviderError as exc:
+        finish(entry, "rejected" if exc.rejected else "unknown")
+        raise
+    except Exception:
+        finish(entry, "invalid" if response else "unknown", response, editing=True)
+        raise
+
+
+def shorten_preview(p, code, text):
+    fmt = FORMATS[code]
+    if not fmt.high < len(text) <= MAX_TEXT:
+        return JsonResponse({"error": "Сокращение доступно только для длинной статьи до 8 000 знаков."}, status=400)
+    compact = paragraphs(text)
+    entry, _ = reserve(p, code, False, editing=True)
+    edited, response = edit_text(entry, text, fmt, compact if 2 <= len(compact) <= 12 else None)
+    ok = fmt.low <= len(edited) <= fmt.high
+    finish(entry, "done" if ok else "off_length", response, editing=True, length=len(edited))
+    if entry.state != "done":
+        return JsonResponse({"error": "Не удалось подтвердить сокращение. Исходный текст сохранён. Проверьте расходы."},
+                            status=422)
+    return JsonResponse({"text": edited, "cost": f"{entry.cost_usd * RUB:.3f} ₽"})
+
+
 def polish_one(p, code):
     variants = ArticleVariant.objects.filter(production=p, category=code, actor=None,
                                              basis__in=("assigned", "candidate"))
@@ -423,16 +452,7 @@ def polish_one(p, code):
         if revision != item.revision:
             finish(entry, "rejected")
             return False
-        try:
-            response = call_openai(text, fmt, editing=True, compact=compact)
-            edited, _ = extract_article(response, editing=True)
-            text = fit_paragraphs(text, edited, fmt) if compact else edited
-        except ProviderError as exc:
-            finish(entry, "rejected" if exc.rejected else "unknown")
-            raise
-        except Exception:
-            finish(entry, "invalid" if response else "unknown", response, editing=True)
-            raise
+        text, response = edit_text(entry, text, fmt, compact)
         if fmt.low <= len(text) <= fmt.high:
             info["edit"] = entry.pk
             break
@@ -470,6 +490,8 @@ def generate(request, pid):
         return JsonResponse({"error": "Статья для этого спектакля уже создаётся."}, status=429)
     try:
         try:
+            if request.POST.get("action") == "shorten":
+                return shorten_preview(p, code, request.POST.get("text", "").strip())
             return JsonResponse(generate_one(p, code))
         except TemplateError:
             return JsonResponse({"error": "Проверьте файл шаблона, его поля и сезон."}, status=503)

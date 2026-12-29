@@ -228,14 +228,51 @@
     const code=option.value
     byId("variant-heading").textContent="Статья · "+option.textContent
     field.value=field.defaultValue=item?.text||""
-    field.oninput=()=>count(byId("variant-count"),field.value,code)
+    const shorten=byId("shorten-variant"), undo=byId("undo-shorten"), state=byId("shorten-status")
+    let original
+    undo.hidden=true
+    state.textContent=""
+    field.oninput=()=>{
+      count(byId("variant-count"),field.value,code)
+      shorten.hidden=Array.from(field.value.trim()).length<=Number(option.dataset.high)
+    }
+    undo.onclick=()=>{
+      if(!confirm("Вернуть текст до сокращения? Более поздние правки будут потеряны."))return
+      field.value=original
+      undo.hidden=true
+      state.textContent=""
+      field.oninput()
+    }
+    shorten.onclick=async()=>{
+      if(submit.disabled||!confirm("Отправить текст из поля в OpenAI для сокращения? Запрос платный, без веб-поиска. Статья сохранится только по вашей команде."))return
+      field.readOnly=submit.disabled=shorten.disabled=undo.disabled=true
+      failure.hidden=true
+      state.textContent="Сокращаем…"
+      try{
+        const response=await fetch("generate/",{method:"POST",mode:"same-origin",
+          headers:{"X-CSRFToken":form.elements.csrfmiddlewaretoken.value},
+          body:new URLSearchParams({action:"shorten",category:code,text:field.value})})
+        const data=await response.json()
+        if(!response.ok){state.textContent=data.error;return}
+        original=field.value
+        field.value=data.text
+        field.oninput()
+        undo.hidden=false
+        state.textContent="Проверьте сокращённый текст · "+data.cost
+        field.focus()
+      }catch{
+        state.textContent="Исходный текст остался в форме. Проверьте вход и журнал расходов."
+      }finally{
+        field.readOnly=submit.disabled=shorten.disabled=undo.disabled=false
+      }
+    }
     field.oninput()
     failure.hidden=true
     dialog.showModal()
     byId("variant-form").onsubmit=async e=>{
       e.preventDefault()
       if(submit.disabled)return
-      field.readOnly=submit.disabled=true
+      field.readOnly=submit.disabled=shorten.disabled=undo.disabled=true
       failure.hidden=true
       try{
         const response=await fetch("save-article/",{
@@ -265,7 +302,7 @@
         failure.textContent="Не удалось подтвердить сохранение. Проверьте соединение и вход в кабинет. Ваш текст остался в форме."
         failure.hidden=false
       }finally{
-        field.readOnly=submit.disabled=false
+        field.readOnly=submit.disabled=shorten.disabled=undo.disabled=false
       }
     }
   }

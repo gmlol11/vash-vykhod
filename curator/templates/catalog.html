@@ -42,7 +42,7 @@
     <td data-field="Ticketland"><span class="pill">{{ p.link.status }}</span><small>Показов {{ p.upcoming }}</small></td>
     <td data-field="Ближайший показ">{{ p.nearest|date:"d.m.Y H:i"|default:"Нет показов" }}</td>
     <td data-field="Цена от">{% if p.price_from != None %}{{ p.price_from|floatformat:"-2" }}&nbsp;₽{% else %}Нет данных{% endif %}</td>
-    <td data-field="Подготовка"><a href="/desk/prep/{{ p.pk }}/?back={{ request.get_full_path|urlencode }}%23p-{{ p.pk }}">{{ p.prep_status }}</a></td>
+    <td data-field="Подготовка"><a href="/desk/prep/{{ p.pk }}/?back={{ request.get_full_path|urlencode }}%23p-{{ p.pk }}">{{ p.prep_display }}</a></td>
     <td><form method="post">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><input type="hidden" name="pid" value="{{ p.pk }}"><button class="light" name="archive" value="{% if p.archived %}0{% else %}1{% endif %}">{% if p.archived %}Вернуть{% else %}В архив{% endif %}</button></form></td>
   </tr>
 {% empty %}<tr><td colspan="7">Подходящих постановок нет. <a href="?">Сбросить фильтры</a></td></tr>{% endfor %}</tbody></table></div>

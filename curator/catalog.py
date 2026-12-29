@@ -5,7 +5,7 @@ from uuid import uuid4
 from django.conf import settings
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Min, Q, TextField, Value
+from django.db.models import Case, Count, Exists, F, Min, OuterRef, Q, TextField, Value, When
 from django.db.models.functions import Lower, Replace
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
@@ -15,6 +15,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from .access import desk
 from .criteria import CODES
 from .models import (
+    ArticleVariant,
     Assessment,
     Change,
     Criterion,
@@ -114,8 +115,16 @@ def select_catalog(filters, now, *, summary=False):
         qs = qs.exclude(published={})
     if f.get("pub") == "no":
         qs = qs.filter(published={})
+    if not summary or f.get("prep"):
+        variants = ArticleVariant.objects.filter(production_id=OuterRef("pk"))
+        qs = qs.annotate(prep_display=Case(
+            When(Exists(variants.exclude(published={})) & Q(published__stage_preview=True, archived=False),
+                 then=Value("Опубликовано")),
+            When(Exists(variants) & Q(prep_status="Нет текста"), then=Value("Черновик")),
+            default=F("prep_status"),
+        ))
     if f.get("prep"):
-        qs = qs.filter(prep_status=f["prep"])
+        qs = qs.filter(prep_display=f["prep"])
     if f.get("mark"):
         qs = qs.filter(assessments__proposed=f["mark"], assessments__decision={})
     if f.get("without") == "1":
@@ -193,7 +202,7 @@ def catalog(request, export=False):
                         p.link.status,
                         p.upcoming,
                         p.price_from,
-                        p.prep_status,
+                        p.prep_display,
                     )
                 ]
             )
