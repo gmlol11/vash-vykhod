@@ -6,6 +6,8 @@
   const generate=byId('generate-article'), status=byId('generation-status')
   const result=byId('article-result'), accept=byId('use-article'), dismiss=byId('dismiss-article')
   const basis=byId('article-basis')
+  const saved=JSON.parse(byId("saved-variants")?.textContent||"{}")
+  const variants=document.querySelectorAll("[data-variant]")
   let pending=false, suggestion=null
   function selectFormat(){
     const chosen=picker.selectedOptions[0]
@@ -20,6 +22,10 @@
     accept.disabled=pending||chosen.value!==suggestion?.category
     dismiss.disabled=pending
     picker.disabled=pending
+    for(const button of variants){
+      button.disabled=pending
+      button.setAttribute("aria-pressed",String(!!suggestion?.saved&&button.dataset.variant===suggestion.category))
+    }
   }
   function count(target,value,category){
     const option=Array.from(picker.options).find(o=>o.value===category)
@@ -48,7 +54,9 @@
   function show(data,option){
     const output=byId('result-text'), sources=byId('result-sources')
     suggestion={...data,category:option.value}
-    byId("result-heading").textContent="Предложение · "+option.textContent
+    byId("result-heading").textContent=(data.saved?"Сохранённая статья · ":"Предложение · ")+option.textContent
+    byId("result-cost").textContent=data.saved?(data.candidate?"Сверьте категорию в матрице.":"Просмотр без расходов"):"Расход за запрос · "+data.cost
+    dismiss.textContent=data.saved?"Закрыть":"Отклонить"
     count(byId("result-count"),data.text,option.value)
     output.replaceChildren()
     sources.replaceChildren()
@@ -59,6 +67,7 @@
         links.set(url,links.size+1)
         sources.append(linkTo(url,title,links.size+". "+title+" ↗"))
       }
+      if(!Number.isInteger(offset))continue
       const pos=Math.max(last,Math.min(offset,letters.length))
       output.append(letters.slice(last,pos).join(""),linkTo(url,title," ["+links.get(url)+"]"))
       last=pos
@@ -80,7 +89,8 @@
   generate.onclick=async()=>{
     if(pending||generate.disabled)return
     const option=picker.selectedOptions[0]
-    if(suggestion&&!confirm("После успешной генерации предыдущее предложение будет заменено. Продолжить?"))return
+    if(saved[option.value]&&!confirm("В этой категории уже есть статья. Оплатить новый запрос? Сохранённая версия останется до сохранения черновика."))return
+    if(suggestion&&!suggestion.saved&&!confirm("После успешной генерации предыдущее предложение будет заменено. Продолжить?"))return
     pending=true
     selectFormat()
     generate.textContent="Готовим статью…"
@@ -109,7 +119,8 @@
   dismiss.onclick=()=>{
     result.hidden=status.hidden=true
     suggestion=null
-    generate.focus()
+    selectFormat()
+    picker.focus()
   }
   accept.onclick=()=>{
     if(!suggestion||suggestion.category!==picker.value||pending)return
@@ -118,18 +129,32 @@
     article.value=suggestion.text
     meta.value=suggestion.meta
     meta.dataset.category=suggestion.category
-    form.elements.src_article.value=""
+    form.elements.src_article.value=suggestion.source||""
     byId("saved-sources").replaceChildren(...byId("result-sources").querySelectorAll('a'))
     result.hidden=status.hidden=true
     suggestion=null
+    selectFormat()
     article.dispatchEvent(new Event('input',{bubbles:true}))
     article.focus()
     article.scrollIntoView({block:"center"})
   }
   article.addEventListener("input",measure)
   window.addEventListener("beforeunload",e=>{
-    if(pending||suggestion){e.preventDefault();e.returnValue=""}
+    if(pending||(suggestion&&!suggestion.saved)){e.preventDefault();e.returnValue=""}
   })
+  function openVariant(code){
+    if(pending||!Array.from(picker.options).some(o=>o.value===code))return
+    if(suggestion&&!suggestion.saved&&!confirm("Закрыть несохранённое предложение?"))return
+    picker.value=code
+    const url=new URL(location.href)
+    url.searchParams.set("variant",code)
+    history.replaceState(null,"",url)
+    if(saved[code])show(saved[code],picker.selectedOptions[0])
+    selectFormat()
+  }
+  for(const button of variants)button.onclick=()=>openVariant(button.dataset.variant)
   selectFormat()
   measure()
+  const requested=new URLSearchParams(location.search).get("variant")
+  if(requested&&!form.hasAttribute("data-unsaved"))openVariant(requested)
 })()

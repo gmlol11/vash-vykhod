@@ -189,6 +189,14 @@ def editor(request, pid):
             fmt = FORMATS.get(article.get("article", {}).get("category"))
             version.audience = fmt.label if fmt else "Авторская статья"
     generator = article_options(p)
+    variants = {}
+    for item in p.articles.order_by("category"):
+        info = item.block["article"]
+        variants[item.category] = dict(
+            label=FORMATS[item.category].label, saved=True, candidate=item.basis == "candidate",
+            text=item.block["text"], meta=article_token(pid, info), source=item.block.get("source"),
+            citations=info.get("citations") or info.get("sources", []),
+        )
     return render(
         request,
         "editor.html",
@@ -198,7 +206,7 @@ def editor(request, pid):
             back=back(request),
             revision=f.get("revision") if error else d.revision,
             conflict=conflict,
-            generator=generator,
+            generator=generator, variants=variants,
             article_token=article_token(pid, meta) if meta else "",
             article_category=meta["category"] if meta else "",
             versions=versions,

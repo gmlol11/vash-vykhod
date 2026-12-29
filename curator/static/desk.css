@@ -312,3 +312,32 @@ table small {display: block; font-size: 13px; margin-top: 4px}
   #result-text {font-size:17px}
   #draft-status {font-size:13px}
 }
+
+.variant-box {background:var(--tint); padding:14px; border-radius:12px; gap:8px; margin:12px 0}
+.variant-box button.light[aria-pressed=true] {background:var(--accent); color:var(--on); border-color:var(--accent)}
+.article-totals,.article-filters,.article-list article {display:grid; align-items:center; gap:16px; grid-template-columns:repeat(4,minmax(0,1fr))}
+.article-totals strong {display:block; color:var(--accent); font-size:clamp(22px,2.2vw,32px); letter-spacing:-.03em; font-weight:600; font-variant-numeric:tabular-nums}
+.article-bill {border-top:1px solid var(--line); margin-bottom:-8px}
+.article-bill summary {font-weight:500; color:var(--accent)}
+.article-filters {align-items:end; grid-template-columns:1.3fr 1fr 1fr auto}
+.article-filters label {min-width:0}
+.article-list {padding-block:0}
+.article-list article {grid-template-columns:2fr 1.15fr 1fr auto; padding:16px 0}
+.article-list article+article {border-top:1px solid var(--line)}
+.article-list article a {font-weight:600; font-size:17px}
+.article-list small {display:block; margin-top:3px}
+.article-list article>div:last-child {font-variant-numeric:tabular-nums; min-width:64px; text-align:right}
+@media(max-width:1000px){
+  .article-totals,.article-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+  .article-list article {grid-template-columns:1fr auto; gap:6px; align-items:start}
+  .article-list article>div:first-child {grid-column:1; grid-row:1}
+  .article-list article>div:last-child {grid-column:2; grid-row:1}
+  .article-list article>div:nth-child(2),.article-list article>div:nth-child(3){grid-column:1/-1}
+  .article-list article>div:nth-child(3){font-size:14px; color:var(--muted)}
+}
+@media(max-width:540px){
+  .article-filters {grid-template-columns:minmax(0,1fr); gap:8px}
+  .article-totals {align-items:start; gap:12px; font-size:14px}
+}

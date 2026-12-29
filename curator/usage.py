@@ -50,22 +50,24 @@ def budget():
 
 
 @transaction.atomic
-def reserve(production, code, batch):
+def reserve(production, code, batch, *, editing=False):
     with connection.cursor() as cur:
         cur.execute("SELECT pg_advisory_xact_lock(421219)")
     variants = ArticleVariant.objects.filter(production=production, category=code)
     revision = variants.values_list("revision", flat=True).first() or 0
-    if batch and revision:
+    if batch and revision and not editing:
         return None, revision
     if Generation.objects.filter(production=production, category=code, hold_usd__gt=0).exists():
         raise BudgetStop("Запрос уже выполняется или требует сверки расходов.")
-    if budget()["remaining"] < HOLD * RUB:
+    # Edits have at most 8,000 characters, 4,800 output tokens and no tools.
+    hold = Decimal("0.01") if editing else HOLD
+    if budget()["remaining"] < hold * RUB:
         raise BudgetStop("Недостаточно свободного лимита для безопасного запуска.")
     return Generation.objects.create(production=production, category=code, model=MODEL,
-                                     batch=batch, hold_usd=HOLD), revision
+                                     batch=batch, hold_usd=hold), revision
 
 
-def finish(entry, state, response=None):
+def finish(entry, state, response=None, *, editing=False):
     entry.finished = timezone.now()
     entry.state = state
     if response is not None:
@@ -73,6 +75,8 @@ def finish(entry, state, response=None):
             if response.get("model", MODEL).split("-20")[0] != MODEL:
                 raise ValueError("Модель не совпала")
             entry.cost_usd, entry.usage = charge(response)
+            if editing:
+                entry.usage["edits"] = 1
             entry.response_id = str(response.get("id", ""))[:128]
             entry.hold_usd = 0
         except (KeyError, AttributeError, ValueError, TypeError):

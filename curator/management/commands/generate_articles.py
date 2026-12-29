@@ -5,7 +5,7 @@ from itertools import islice
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connections
 
-from curator.articles import ProviderError, TemplateError, generate_one
+from curator.articles import FORMATS, ProviderError, TemplateError, clean_text, generate_one, polish_one
 from curator.library import plan
 from curator.models import ArticleVariant, Generation
 from curator.usage import BudgetStop, budget
@@ -14,6 +14,8 @@ from curator.usage import BudgetStop, budget
 def run_job(job):
     p, code, basis = job
     try:
+        if basis == "polish":
+            return "saved" if polish_one(p, code) else "skipped"
         return "saved" if generate_one(p, code, basis=basis) else "skipped"
     except (BudgetStop, TemplateError, ProviderError) as exc:
         raise CommandError(str(exc) or "Проверьте параметры генерации и версию шаблона.") from None
@@ -38,8 +40,9 @@ class Command(BaseCommand):
         parser.add_argument("--pid", action="append")
         parser.add_argument("--candidate", help="ID=код для постановки без предложенной категории")
         parser.add_argument("--retry-invalid", action="store_true")
+        parser.add_argument("--polish", action="store_true", help="Поправить длину и ссылки в машинных черновиках")
 
-    def handle(self, apply, limit, workers, pid, candidate, retry_invalid, **options):
+    def handle(self, apply, limit, workers, pid, candidate, retry_invalid, polish, **options):
         if limit is not None and limit < 1:
             raise CommandError("Укажите положительный лимит.")
         extra = {}
@@ -54,6 +57,15 @@ class Command(BaseCommand):
         if not retry_invalid:
             exclude |= Generation.objects.filter(batch=True, state="invalid")
         blocked = set(exclude.values_list("production_id", "category"))
+        if polish:
+            jobs = []
+            for item in ArticleVariant.objects.filter(
+                    basis__in=["candidate", "assigned"], actor=None).select_related("production").order_by("pk"):
+                fmt = FORMATS[item.category]
+                text, _ = clean_text(item.block["text"], [])
+                if text != item.block["text"] or not fmt.low <= len(text) <= fmt.high:
+                    jobs.append((item.production, item.category, "polish"))
+            done.clear()
         skip = done | blocked
         pending = [job for job in jobs if (not pid or job[0].pk in pid)
                    and (job[0].pk, job[1]) not in skip][:limit]
@@ -63,11 +75,12 @@ class Command(BaseCommand):
         self.stdout.write(str(dict(Counter(code for _, code, _ in pending))))
         if not apply or not pending:
             return
-        saved = 0
+        saved = processed = 0
         with ThreadPoolExecutor(max_workers=workers) as pool:
             it = iter(pending)
             while chunk := list(islice(it, workers)):
                 results = list(pool.map(worker, chunk)) if workers > 1 else [run_job(chunk[0])]
                 saved += results.count("saved")
-                self.stdout.write(f"saved={saved}/{len(pending)} rub={budget()['rub']:.2f}")
+                processed += len(chunk)
+                self.stdout.write(f"progress={processed}/{len(pending)} saved={saved} rub={budget()['rub']:.2f}")
                 self.stdout.flush()

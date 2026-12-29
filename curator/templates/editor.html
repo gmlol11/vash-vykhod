@@ -1,8 +1,8 @@
 {% extends "base.html" %}{% load static %}{% block title %}Подготовка · {{ p.title }}{% endblock %}{% block content %}
-<div class="row"><a href="{{ back }}">← {% if "/desk/matrix/" in back %}В матрицу{% elif "/desk/shows/" in back %}К показам{% else %}К каталогу{% endif %}</a>
+<div class="row"><a href="{{ back }}">← {% if "/desk/articles/" in back %}К статьям{% elif "/desk/matrix/" in back %}В матрицу{% elif "/desk/shows/" in back %}К показам{% else %}К каталогу{% endif %}</a>
 <a href="/desk/catalog/{{ p.pk }}/?back={{ back|urlencode }}">К карточке</a></div>
 <p class="over">{{ p.theatre }} · {{ p.pk }}</p><h1>{{ p.title }}</h1>
-<div class="row"><span class="pill">{{ p.prep_status }}</span>Редакция {{ d.revision }}</div>
+<div class="row"><span class="pill">Общая подготовка · {{ p.prep_status }}</span> Редакция {{ d.revision }}</div>
 {% include "project_tabs.html" with tab="prep" back=back %}
 {% if error %}<p role="alert" class="notice">{{ error }} {% if conflict %}<a href="{{ request.get_full_path }}" target="_blank" rel="noopener">Открыть новую редакцию</a>{% endif %}</p>{% endif %}
 {% include 'article_tools.html' %}

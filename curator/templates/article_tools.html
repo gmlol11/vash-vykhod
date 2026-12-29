@@ -1,8 +1,18 @@
 <section class="panel article-tools" id="article-tools" aria-labelledby="create-article">
   <div class="row heading">
     <h2 id="create-article">Статья к спектаклю</h2>
+    <a href="/desk/articles/">Все статьи и расходы</a>
     <a href="#article-text">Перейти к тексту</a>
   </div>
+  {% if variants %}
+  <div class="stack variant-box">
+    <div class="row"><strong>Сохранённые статьи</strong>
+      {% for code,v in variants.items %}<button class="light" type="button" aria-pressed="false" data-variant="{{ code }}">{{ v.label }}{% if v.candidate %} · сверить категорию{% endif %}</button>{% endfor %}
+    </div>
+    <small>Просмотр бесплатный. Сохранение черновика обновляет только выбранную версию. Зрителям доступна последняя публикация.</small>
+  </div>
+  {{ variants|json_script:"saved-variants" }}
+  {% endif %}
   <div class="article-options">
     <label>Для кого и о чём пишем
       <select id="article-category">
@@ -27,7 +37,7 @@
     <button id="generate-article" type="button" disabled {% if generator.blocked or conflict %}data-blocked{% endif %}>Сгенерировать статью</button>
     <div>
       <small id="article-range">{% if generator.recommended %}По оценкам подходят {% for item in generator.recommended %}«{{ item.label }}»{% if not forloop.last %}, {% endif %}{% endfor %}.{% else %}Для этой постановки пока нет подсказки. Выберите категорию вручную.{% endif %}</small>
-      <small>Генерация создаёт предложение. Ваш текст останется в форме.</small>
+      <small>Платный запрос создаёт предложение. Ваш текст останется в форме.</small>
     </div>
   </div>
   <details id="article-basis" hidden><summary>Почему эта категория</summary><p></p><a target="_blank" rel="noopener noreferrer" hidden>Источник оценки ↗</a></details>
@@ -45,6 +55,7 @@
       </div>
       <aside class="stack">
         <strong id="result-count"></strong>
+        <span id="result-cost"></span>
         <p>Сверьте имена, даты и состав с материалами театра. После вставки текст можно редактировать.</p>
         <div class="result-actions">
           <button type="button" id="use-article">Вставить в черновик</button>

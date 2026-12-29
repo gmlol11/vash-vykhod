@@ -19,6 +19,7 @@
     <nav id="sections" aria-label="Рабочее место">
       <a href="/desk/" {% if path == '/desk/' %}aria-current="page"{% endif %}>Обзор</a>
       <a href="/desk/catalog/" {% if '/desk/catalog/' in path or '/desk/prep/' in path %}aria-current="page"{% endif %}>Каталог</a>
+      <a href="/desk/articles/" {% if path == '/desk/articles/' %}aria-current="page"{% endif %}>Статьи</a>
       <a href="/desk/matrix/" {% if path == '/desk/matrix/' %}aria-current="page"{% endif %}>Матрица</a>
       <a href="/desk/shows/" {% if path == '/desk/shows/' %}aria-current="page"{% endif %}>Показы</a>
       <a href="/desk/recommendations/" {% if path == '/desk/recommendations/' %}aria-current="page"{% endif %}>Подбор</a>

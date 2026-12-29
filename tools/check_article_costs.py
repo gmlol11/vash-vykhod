@@ -5,8 +5,6 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from curator.articles import generate_one
-from curator.card import Conflict
-from curator.editor import save_draft
 from curator.models import ArticleVariant, Draft, Generation, Publication
 from curator.usage import charge, budget, reserve, BudgetStop
 from tools.check_workflows import DeskCase
@@ -110,3 +108,68 @@ class GenerationTests(DeskCase):
         self.assertEqual(send.call_count, 2)
         self.assertEqual(ArticleVariant.objects.count(), 2)
         self.assertFalse(Draft.objects.exists() or Publication.objects.exists())
+
+    def test_library_access_filters_and_saved_variants(self, send, load):
+        send.return_value = response()
+        generate_one(self.p, "classic", basis="assigned")
+        generate_one(self.p, "wow", basis="candidate")
+        self.assertIn(self.client.get("/desk/articles/").status_code, [302, 403])
+        self.client.force_login(self.user)
+        res = self.client.get("/desk/articles/", {"q": "сад", "category": "wow", "state": "candidate"})
+        self.assertContains(res, "variant=wow")
+        self.assertNotContains(res, "variant=classic")
+        self.assertEqual(res.context["page"].paginator.count, 1)
+        self.assertEqual(res.context["budget"]["spent"], Decimal("0.02312"))
+        card = self.client.get("/desk/prep/garden/?variant=wow")
+        for code in ("classic", "wow"):
+            self.assertContains(card, f'data-variant="{code}"')
+        self.assertNotContains(card, "fixture-value")
+        self.assertNotContains(card, "private template")
+        self.assertFalse(Draft.objects.exists() or Publication.objects.exists())
+
+    def test_edit_locks_revision_and_counts_both_requests(self, send, load):
+        from curator.articles import polish_one
+        send.return_value = response(3200)
+        generate_one(self.p, "classic", basis="assigned")
+        rewrite = response(2170)
+        rewrite["output"] = rewrite["output"][-1:]
+        send.return_value = rewrite
+        self.assertTrue(polish_one(self.p, "classic"))
+        article = ArticleVariant.objects.get()
+        self.assertEqual(len(article.block["text"]), 2170)
+        self.assertEqual(article.revision, 2)
+        self.assertEqual(len(article.block["article"]["sources"]), 1)
+        self.assertFalse(polish_one(self.p, "classic"))
+        self.assertEqual(send.call_count, 2)
+        self.assertEqual(budget()["spent"], Decimal("0.01312"))
+        self.assertEqual(Generation.objects.last().usage["edits"], 1)
+        self.assertFalse(Draft.objects.exists())
+
+    def test_cleanup_links_without_spending_or_changing_manual_text(self, send, load):
+        from curator.articles import polish_one, clean_text
+        text, links = clean_text("**Зал**\n\n[Театр](https://theatre.example/) открылся.\n\n"
+                                 "Источники: [Обзор](https://example.com/).", [])
+        self.assertEqual(text, "Зал\n\nТеатр открылся.")
+        self.assertEqual(len(links), 2)
+        self.assertTrue(all(x["url"].startswith("https://") for x in links))
+        item = ArticleVariant.objects.create(production=self.p, category="wow", basis="manual",
+                                             block={"text":"Ручная правка"}, actor=self.user)
+        self.assertFalse(polish_one(self.p, "wow"))
+        item.refresh_from_db()
+        self.assertEqual(item.block["text"], "Ручная правка")
+        send.assert_not_called()
+
+    def test_edit_preserves_concurrent_changes(self, send, load):
+        from curator.articles import polish_one
+        send.return_value = response(2900)
+        generate_one(self.p, "wow", basis="assigned")
+
+        def concurrent(*args, **kwargs):
+            ArticleVariant.objects.update(actor=self.user, revision=2, block={"text":"Сверено"})
+            return response(2170)
+
+        send.side_effect = concurrent
+        self.assertFalse(polish_one(self.p, "wow"))
+        self.assertEqual(ArticleVariant.objects.get().block["text"], "Сверено")
+        self.assertEqual(Generation.objects.last().state, "superseded")
+        self.assertEqual(budget()["held"], 0)

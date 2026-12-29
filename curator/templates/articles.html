@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% block title %}Статьи и расходы{% endblock %}{% block content %}
+<div class="row heading"><h1>Статьи и расходы</h1><a class="button light" href="{{ request.get_full_path }}">Обновить</a></div>
+<div class="stack">
+  <section class="panel stack" aria-label="Состояние подготовки">
+    <div class="article-totals">
+      <div>Спектакли Ticketland<strong>{{ covered }} из {{ catalog }}</strong><small>Есть хотя бы одна статья</small></div>
+      <div>Сохранено статей<strong>{{ counts.saved }} из {{ target }}</strong><a href="?state=missing">Без текста · {{ counts.missing }}</a></div>
+      <div>Расходы по API<strong>{{ budget.rub|floatformat:2 }} ₽</strong><small>из {{ budget.cap|floatformat:0 }} ₽ · резерв {{ budget.pending|floatformat:2 }} ₽</small></div>
+      <div>Доступно<strong>{{ budget.remaining|floatformat:2 }} ₽</strong><small>Расчёт по {{ budget.rate }} ₽ за $1</small></div>
+    </div>
+    <details class="article-bill"><summary>{{ model }} · {{ requests }} запросов · {{ budget.spent|floatformat:4 }} USD · Как считаем</summary>
+      <p>Ввод {{ meter.input }} токенов, из них из кэша {{ meter.cached }}, записано в кэш {{ meter.writes }}. Вывод {{ meter.output }} токенов. Веб-поисков {{ meter.searches }}. Редакторских правок через API {{ meter.edits }}.</p>
+      <p>Включены запросы куратора и массовая генерация с момента подключения учёта. Резерв покрывает незавершённые запросы и ответы без данных о расходе. Итоговое списание зависит от курса оплаты. <a href="https://developers.openai.com/api/docs/pricing/" target="_blank" rel="noopener noreferrer">Тариф OpenAI ↗</a></p>
+    </details>
+  </section>
+  <form role="search" class="article-filters">
+    <label>Спектакль или театр<input type="search" name="q" value="{{ q }}" placeholder="Название или код постановки"></label>
+    <label>Категория<select name="category"><option value="">Все категории</option>
+      {% for code,fmt in formats.items %}<option value="{{ code }}" {% if category == code %}selected{% endif %}>{{ fmt.label }}</option>{% endfor %}
+    </select></label>
+    <label>Статус<select name="state"><option value="">Все статусы</option>
+      {% for key,label in filters %}<option value="{{ key }}" {% if state == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <div class="row"><button>Найти</button><a href="?">Сбросить</a></div>
+  </form>
+  <div class="row"><h2>Статьи <span class="count">{{ page.paginator.count }}</span></h2>
+    <a href="?state=candidate">Сверить категорию · {{ counts.candidate }}</a>
+    <a href="?state=check">Проверить текст или запрос · {{ counts.check }}</a>
+  </div>
+  {% if state == "candidate" %}<p class="notice">Для этих постановок не было подходящей оценки «Да». Категория предложена для проверки. Изменить оценки можно в матрице.</p>{% endif %}
+  <div class="panel article-list">
+  {% for row in page %}
+    <article>
+      <div><a href="/desk/prep/{{ row.pid }}/?variant={{ row.code }}&amp;back={{ request.get_full_path|urlencode }}#article-tools">{{ row.title }}</a><small>{{ row.theatre }}</small></div>
+      <div>{{ row.label }}{% if row.candidate %}<small>Сверить категорию</small>{% endif %}</div>
+      <div>{% if row.size %}{{ row.size }} зн. · {{ row.sources }} ист.{% elif row.running %}Генерируется{% else %}Без текста{% endif %}
+        {% if row.flags %}<small><strong>{{ row.flags|join:" · " }}</strong></small>{% endif %}</div>
+      <div>{{ row.cost|floatformat:2 }} ₽</div>
+    </article>
+  {% empty %}<p>Статей по этим условиям пока нет. <a href="?">Показать все</a></p>{% endfor %}
+  </div>
+  {% include "page_nav.html" %}
+</div>
+{% endblock %}
