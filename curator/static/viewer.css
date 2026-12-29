@@ -279,3 +279,9 @@ article img{aspect-ratio:14/9}
 
 .prep-angle:not(:empty){display:block;color:var(--wine);font-weight:600;line-height:1.45;margin:6px 0}
 .prep-angle:empty{display:none}
+
+.prep-link{display:inline-flex;align-items:center;min-height:44px;font-size:15px;line-height:1.35;width:fit-content}
+.details h2:has(+.prep-link){margin-bottom:0}
+.details>.prep-link{margin-bottom:10px}
+.details .reason:has(+.prep-angle .prep-link){margin-bottom:0}
+.details .prep-angle:has(.prep-link){margin:0 0 8px}

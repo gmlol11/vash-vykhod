@@ -241,3 +241,20 @@ class GuideCase(DeskCase):
         self.assertEqual(select_catalog({"prep": "Опубликовано"}, now(), summary=True).count(), 1)
         self.p.refresh_from_db()
         self.assertEqual(self.p.prep_status, "Нет текста")
+
+    @patch("curator.ranking.refresh_if_due")
+    def test_poster_links_only_published_articles_and_keeps_closed_shows_closed(self, refresh):
+        def poster():
+            return self.client.get("/api/afisha/").json()["items"][0]
+        self.assertNotIn("preparations", poster())
+        self.publish_both()
+        self.assertEqual(poster()["preparations"], ["classic", "parents"])
+        item = self.recommend(company="parents")["items"][0]
+        self.assertIn(item["dates"][0]["category"], item["preparations"])
+        self.show.active = False
+        self.show.save()
+        self.assertEqual(poster()["dates"], [])
+        self.assertEqual(poster()["preparations"], ["classic", "parents"])
+        self.a.published = {}
+        self.a.save()
+        self.assertEqual(poster()["preparations"], ["classic"])

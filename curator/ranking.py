@@ -8,7 +8,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .criteria import CODES
 from .eligibility import eligible, make_snapshot
-from .models import RuleVersion, Run
+from .models import ArticleVariant, RuleVersion, Run
 from .profile import normalize_profile
 from .ticketland import refresh_if_due
 
@@ -90,6 +90,13 @@ def public_item(s):
                 age=None if s["age_conflict"] else s["age"], genre=s.get("genre"))
 
 
+def include_preparations(items):
+    previews = {i["pid"]: i for i in items if i["preview"]}
+    live = ArticleVariant.objects.filter(production_id__in=previews).exclude(published={})
+    for pid, code in live.order_by("category").values_list("production_id", "category"):
+        previews[pid].setdefault("preparations", []).append(code)
+
+
 def expired_feed(snapshot):
     active = [s for s in snapshot.shows if s["published"] and s["active"]]
     return bool(active) and all(s["stale"] for s in active)
@@ -116,6 +123,7 @@ def afisha(request):
                 item["hold"] = "Расписание требует обновления"
             continue
         item["dates"].append({k: s[k] for k in ("id", "start", "low", "minutes")})
+    include_preparations(items.values())
     for item in items.values():
         item["dates"].sort(key=lambda d: d["start"])
     return JsonResponse({"stale": expired_feed(snapshot), "items": sorted(items.values(), key=lambda item: (
@@ -211,6 +219,7 @@ def recommendations(request):
     rules = current_rules()
     result = recommend(profile, snapshot, rules)
     run_id = record_run(result, profile, snapshot, rules, False, owner(request))
+    include_preparations(result.public_items)
     return JsonResponse(
         {"items": result.public_items, "run_id": run_id, "message": result.message}
     )

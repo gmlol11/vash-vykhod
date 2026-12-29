@@ -350,6 +350,16 @@ if(document.body.dataset.service==="live"){
     $("#selection-notice").hidden=true
     changed()
   }
+  function readLink(item, date){
+    const params=new URLSearchParams({depth:["brief","short"].includes(profile.depth)?"short":"full"})
+    if(date?.category)params.set("category",date.category)
+    const label=date?.category_label?prepAngle(date):"Читать подготовку"
+    const a=link(label+" ↗","/visit/play/"+encodeURIComponent(item.pid)+"/?"+params,"prep-link")
+    a.target="_blank"
+    a.rel="noopener"
+    a.setAttribute("aria-label",label+" · "+item.title+" · в новой вкладке")
+    return a
+  }
   function poster(item,mode){
     const article=el("article","","live-card")
     article.dataset.pid=item.pid
@@ -357,6 +367,7 @@ if(document.body.dataset.service==="live"){
     const meta=[item.theatre,item.age!=null?item.age+"+":"",item.dates[0]?.minutes?item.dates[0].minutes+" мин":""].filter(Boolean)
     details.append(el("small",meta.join(" / ")),el("h2",item.title))
     article.append(photo(item),details)
+    if(mode==="afisha"&&item.preparations?.length)details.append(readLink(item))
     if(!item.dates.length){
       details.append(el("p",item.hold||"Сейчас нет доступных показов","hold"))
       return article
@@ -374,7 +385,8 @@ if(document.body.dataset.service==="live"){
         reason.textContent=date().reason.slice(0,1).toUpperCase()+date().reason.slice(1)
         fact.textContent=date().fact||""
         fact.hidden=!fact.textContent
-        focus.textContent=prepAngle(date())
+        const ready=item.preparations?.length&&(!date().category||item.preparations.includes(date().category))
+        focus.replaceChildren(ready?readLink(item,date()):prepAngle(date()))
       }
       select.onchange()
       details.append(reason,focus,fact)
