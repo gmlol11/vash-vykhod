@@ -1,5 +1,8 @@
 {% extends "base.html" %}{% block title %}Ticketland{% endblock %}{% block content %}
 <h1>Обновление афиши</h1><section class="panel stack">
+{% if checked %}<p>Последняя проверка · {{ checked|date:"j E, H:i" }} мск</p>{% endif %}
+{% if expired %}<strong>Расписание требует обновления</strong>{% else %}<p>Данные действуют до {{ expires|date:"j E, H:i" }} мск</p>{% endif %}
+{% if runs.0.kind == 'sync_error' %}<p class="notice">Не удалось обновить расписание. Предыдущие данные сохранены. Повторите попытку.</p>{% endif %}
 <form id="sync" method="post">{% csrf_token %}<button>Обновить из Ticketland</button></form>
 <p role="status">Показы без свежего подтверждения исключаются из новых предложений. Обновление может занять несколько минут.</p></section><h2 class="section-title">Журнал обновлений</h2>
 {% for run in runs %}<p class="panel">{{ run.at }} · {% if run.after.applied %}Показов {{ run.after.count }}, новых {{ run.after.created }}{% else %}{{ run.after.reason }}{% endif %}</p>{% empty %}<p>Обновлений после импорта пока нет.</p>{% endfor %}{% endblock %}

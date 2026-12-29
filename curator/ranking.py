@@ -10,6 +10,7 @@ from .criteria import CODES
 from .eligibility import eligible, make_snapshot
 from .models import RuleVersion, Run
 from .profile import normalize_profile
+from .ticketland import refresh_if_due
 
 DEFAULTS = {"group": 1, "motive": 1, "interest": 1}
 GROUPS = [
@@ -89,15 +90,24 @@ def public_item(s):
                 age=None if s["age_conflict"] else s["age"], genre=s.get("genre"))
 
 
+def expired_feed(snapshot):
+    active = [s for s in snapshot.shows if s["published"] and s["active"]]
+    return bool(active) and all(s["stale"] for s in active)
+
+
 @require_GET
 def afisha(request):
+    refresh_if_due()
     snapshot = make_snapshot(timezone.now())
     available = eligible(normalize_profile({}), snapshot)
     items = {}
     for s in snapshot.shows:
-        if not s["published"] or not s["active"]:
+        if not s["published"] or not s["linked"]:
             continue
         item = items.setdefault(s["pid"], public_item(s))
+        if not s["active"] or s["start"] <= snapshot.at:
+            item.setdefault("hold", "Новых дат пока нет")
+            continue
         reasons = available.excluded.get(s["id"])
         if reasons:
             if "age_conflict" in reasons:
@@ -108,7 +118,7 @@ def afisha(request):
         item["dates"].append({k: s[k] for k in ("id", "start", "low", "minutes")})
     for item in items.values():
         item["dates"].sort(key=lambda d: d["start"])
-    return JsonResponse({"items": sorted(items.values(), key=lambda item: (
+    return JsonResponse({"stale": expired_feed(snapshot), "items": sorted(items.values(), key=lambda item: (
         item["dates"][0]["start"] if item["dates"] else "z", item["title"]
     ))})
 
@@ -154,7 +164,9 @@ def recommend(profile, snapshot, rules):
         item["dates"].sort(key=key)
     ranked = sorted(items.values(), key=lambda i: (*key(i["dates"][0])[:2], i["pid"]))
     codes = {code for v in result.excluded.values() for code in v}
-    if codes & {"budget", "price_unverified"}:
+    if not ranked and expired_feed(snapshot):
+        message = "Расписание устарело. Пока можно посмотреть афишу без выбора даты."
+    elif codes & {"budget", "price_unverified"}:
         message = "Не удалось подтвердить цену в пределах бюджета. Попробуйте изменить сумму или даты."
     elif "dates" in codes:
         message = "Подходящих показов на эти даты нет. Попробуйте расширить период."
@@ -179,6 +191,7 @@ def record_run(result, profile, snapshot, rules, preview, visitor=""):
 
 @require_POST
 def recommendations(request):
+    refresh_if_due()
     try:
         profile = normalize_profile(json.loads(request.body))
     except (ValueError, TypeError) as exc:

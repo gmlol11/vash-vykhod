@@ -54,6 +54,7 @@ def make_snapshot(now, ids=None):
                 title=pub.get("title", ""),
                 theatre=p.theatre.name,
                 published=bool(pub) and not p.archived,
+                linked=bool(getattr(getattr(p, "link", None), "confirmed", False)),
                 active=s.active and p.link.confirmed,
                 stale=not 0
                 <= (now - s.checked).total_seconds()

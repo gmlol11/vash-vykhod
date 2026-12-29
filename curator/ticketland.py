@@ -1,5 +1,8 @@
+import os
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
+from http.client import HTTPException
+from threading import Thread
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
 from urllib.request import urlopen
@@ -8,7 +11,8 @@ from xml.etree.ElementTree import ParseError
 from defusedxml.ElementTree import iterparse
 from django.conf import settings
 from django.contrib import messages
-from django.db import connection, transaction
+from django.core.cache import cache
+from django.db import connection, connections, transaction
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
@@ -160,11 +164,42 @@ def sync_feed(stream, now):
 
 
 def refresh():
-    try:
-        with urlopen(URL, timeout=25) as f:
-            return sync_feed(f, timezone.now())
-    except OSError as exc:
-        return failed(str(exc)[:240])
+    # Protect the download as well as the shorter write transaction.
+    with connection.cursor() as cur:
+        cur.execute("SELECT pg_try_advisory_lock(421218)")
+        if not cur.fetchone()[0]:
+            return SyncReport(reason="Обновление уже идёт")
+        try:
+            with urlopen(URL, timeout=25) as f:
+                return sync_feed(f, timezone.now())
+        except (OSError, HTTPException) as exc:
+            return failed(str(exc)[:240])
+        finally:
+            cur.execute("SELECT pg_advisory_unlock(421218)")
+
+
+def last_check():
+    return Show.objects.filter(provider="ticketland", active=True).order_by(
+        "-checked"
+    ).values_list("checked", flat=True).first()
+
+
+def refresh_if_due():
+    if os.getenv("VV_REFRESH_ON_ACCESS") != "1":
+        return
+    checked = last_check()
+    if checked and checked > timezone.now() - timedelta(hours=settings.FEED_TTL / 2):
+        return
+    if not cache.add("vv-feed-refresh", True, timeout=900):
+        return
+
+    def download():
+        try:
+            refresh()
+        finally:
+            connections.close_all()
+
+    Thread(target=download, name="ticketland", daemon=True).start()
 
 
 @desk("sync")
@@ -176,8 +211,11 @@ def sync_view(request):
             f"Обновлено показов · {report.count}" if report.applied else report.reason,
         )
         return redirect("/desk/sync/")
+    checked = last_check()
+    expires = checked + timedelta(hours=settings.FEED_TTL) if checked else None
     return render(
         request,
         "sync.html",
-        {"runs": Change.objects.filter(kind__startswith="sync").order_by("-pk")[:20]},
+        {"runs": Change.objects.filter(kind__startswith="sync").order_by("-pk")[:20],
+         "checked": checked, "expires": expires, "expired": not expires or expires < timezone.now()},
     )

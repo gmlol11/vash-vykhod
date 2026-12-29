@@ -229,7 +229,8 @@ if(document.body.dataset.service==="live"){
       return b
     }))
   }
-  let catalog, latest, limit=12, viewRows=[], activeSource="shortlist"
+  let catalog, latest, limit=12, viewRows=[], activeSource="shortlist", catalogStale=false
+  const staleNotice="Расписание устарело. Спектакли можно посмотреть, даты пока недоступны."
   let focusPid=null, readyRun=null, loadedAt=0
   const selections={afisha:new Map(),shortlist:new Map()}
   const filters=$("#filters"), bar=$("#pick-bar")
@@ -303,11 +304,13 @@ if(document.body.dataset.service==="live"){
     return article
   }
   async function getCatalog(){
-    if(!catalog||Date.now()-loadedAt>300000){
+    if(!catalog||Date.now()-loadedAt>(catalogStale?30000:300000)){
       loadedAt=Date.now()
       catalog=request("/api/afisha/").catch(e=>{catalog=null;throw e})
     }
-    return (await catalog).items
+    const data=await catalog
+    catalogStale=!!data.stale
+    return data.items
   }
   async function welcome(){
     const area=$("#upcoming")
@@ -317,7 +320,7 @@ if(document.body.dataset.service==="live"){
       $("#all-count").textContent=data.length?"Вся афиша ("+data.length+")":"Вся афиша"
       const available=data.filter(i=>i.dates.length)
       if(!available.length){
-        area.replaceChildren(el("p","Пока нет доступных дат. Попробуйте позже."))
+        area.replaceChildren(el("p",catalogStale?staleNotice:"Пока нет доступных дат. Попробуйте позже."))
         return
       }
       area.replaceChildren(...available.slice(0,4).map(item=>{
@@ -340,7 +343,13 @@ if(document.body.dataset.service==="live"){
     }
     $("#list-info").textContent="Найдено "+rows.length+" из "+viewRows.length+". Время московское."
     list.replaceChildren(...rows.slice(0,limit).map(item=>poster(item,"afisha")))
-    if(!rows.length)list.append(el("p","Для этих условий спектаклей нет. Измените дату или сбросьте фильтры.","empty"))
+    if(catalogStale){
+      const notice=el("div","","empty")
+      notice.append(el("p",staleNotice))
+      if(available||when||q||theatre)notice.append(button("Показать всю афишу",()=>filters.reset()))
+      notice.append(button("Проверить обновление",()=>{catalog=null;afisha()}))
+      list.prepend(notice)
+    }else if(!rows.length)list.append(el("p","Для этих условий спектаклей нет. Измените дату или сбросьте фильтры.","empty"))
     $("#more").hidden=rows.length<=limit
     updateBar()
   }
