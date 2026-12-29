@@ -271,7 +271,7 @@ if(document.body.dataset.service==="live"){
   function portrait(){
     const values=summary(profile)
     $("#answers").replaceChildren(...steps.map((label,i)=>{
-      const b=button("",()=>{targetStep=i;location.hash="profile"},"answer")
+      const b=button("",()=>{targetStep=i;keep("vv-step",i);location.hash="profile"},"answer")
       b.append(el("strong",label),el("span",values[i]),el("small","Изменить"))
       return b
     }))
@@ -657,6 +657,7 @@ if(document.body.dataset.service==="live"){
       heading.focus({preventScroll:true})
     }
     if(id==="curation"){
+      $("#curation-items").hidden=!readyRun
       $("#curation-save").disabled=!readyRun
       if(!readyRun)reopenProgram()
     }
