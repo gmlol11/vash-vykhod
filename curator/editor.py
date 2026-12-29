@@ -7,14 +7,16 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponseBadRequest
+from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
 from .access import can, desk
 from .articles import FORMATS, MAX_TEXT, article_metadata, article_options, article_token
 from .card import Conflict
 from .catalog import back
 from .models import ArticleVariant, Change, Draft, Production, Source
+from .usage import RUB
 
 BLOCKS = {
     "article": "Статья к спектаклю",
@@ -43,6 +45,57 @@ def find_sources(pid, query):
     )
 
 
+def variant_data(item):
+    info = item.block["article"]
+    return dict(label=FORMATS[item.category].label, saved=True, candidate=item.basis == "candidate",
+                text=item.block["text"], meta=article_token(item.production_id, info),
+                source=item.block.get("source"), citations=info.get("citations") or info.get("sources", []))
+
+
+def store_article(p, block, actor, *, standalone=False):
+    meta = block["article"]
+    variant, created = ArticleVariant.objects.select_for_update().get_or_create(
+        production=p, category=meta["category"], defaults={"basis": "manual", "block": block}
+    )
+    previous = 0 if created else variant.revision
+    if meta.get("revision", 0) != previous:
+        raise Conflict
+    if created or block != variant.block:
+        if not created and block["text"] != variant.block["text"]:
+            meta["citations"] = []
+        variant.revision = meta["revision"] = previous + 1
+        if standalone:
+            Change.objects.create(production=p, actor=actor, kind="article",
+                                  before={} if created else variant.block, after=block)
+        variant.block, variant.actor = block, actor
+        variant.save()
+    return variant
+
+
+@desk("edit")
+@require_POST
+def save_article(request, pid):
+    p = get_object_or_404(Production, pk=pid, archived=False)
+    code = request.POST.get("category")
+    text = request.POST.get("text", "").replace("\r\n", "\n").strip()
+    if code not in FORMATS or not 0 < len(text) <= MAX_TEXT:
+        return JsonResponse({"error": "Выберите категорию и проверьте длину текста."}, status=400)
+    try:
+        token = request.POST.get("meta")
+        info = article_metadata(pid, token) if token else dict(category=code, sources=[], revision=0)
+        if info["category"] != code:
+            raise ValueError
+        block = dict(kind="article", text=text, source="", article=info)
+        with transaction.atomic():
+            variant = store_article(p, block, request.user, standalone=True)
+        return JsonResponse(variant_data(variant))
+    except ValueError:
+        return JsonResponse({"error": "Проверьте спектакль и категорию статьи."}, status=400)
+    except Conflict:
+        return JsonResponse({"error": "Статья уже изменилась. Скопируйте правки и откройте свежую версию."},
+                            status=409)
+
+
 @transaction.atomic
 def save_draft(pid, blocks, revision, actor):
     if not can(actor, "edit"):
@@ -60,19 +113,8 @@ def save_draft(pid, blocks, revision, actor):
             raise ValueError("Источник другой постановки")
         if b.get("show") and not p.shows.filter(pk=b["show"]).exists():
             raise ValueError("Чужой показ")
-        if b["kind"] == "article" and (meta := b.get("article")):
-            variant, created = ArticleVariant.objects.select_for_update().get_or_create(
-                production=p, category=meta["category"], defaults={"basis": "manual", "block": b}
-            )
-            previous = 0 if created else variant.revision
-            if meta.get("revision", 0) != previous:
-                raise Conflict
-            if created or b != variant.block:
-                if not created and b["text"] != variant.block["text"]:
-                    meta["citations"] = []
-                variant.revision = meta["revision"] = previous + 1
-                variant.block, variant.actor = b, actor
-                variant.save()
+        if b["kind"] == "article" and b.get("article") and b not in d.blocks:
+            store_article(p, b, actor)
     Change.objects.create(
         production=p,
         actor=actor,
@@ -189,14 +231,16 @@ def editor(request, pid):
             fmt = FORMATS.get(article.get("article", {}).get("category"))
             version.audience = fmt.label if fmt else "Авторская статья"
     generator = article_options(p)
-    variants = {}
-    for item in p.articles.order_by("category"):
-        info = item.block["article"]
-        variants[item.category] = dict(
-            label=FORMATS[item.category].label, saved=True, candidate=item.basis == "candidate",
-            text=item.block["text"], meta=article_token(pid, info), source=item.block.get("source"),
-            citations=info.get("citations") or info.get("sources", []),
-        )
+    variants = {v.category: variant_data(v) for v in p.articles.order_by("category")}
+    charges = list(p.generations.order_by("-pk"))
+    labels = {"done": "Получен ответ", "running": "В работе", "off_length": "Вне диапазона длины",
+              "invalid": "Неполный ответ", "rejected": "Отказ", "unknown": "Требует сверки",
+              "superseded": "Сохранена другая версия"}
+    for record in charges:
+        record.rub = (record.cost_usd or 0) * RUB
+        record.reserve = record.hold_usd * RUB
+        record.label = FORMATS[record.category].label
+        record.status_label = labels.get(record.state, record.state)
     return render(
         request,
         "editor.html",
@@ -207,6 +251,7 @@ def editor(request, pid):
             revision=f.get("revision") if error else d.revision,
             conflict=conflict,
             generator=generator, variants=variants,
+            charges=charges, spent=sum(r.rub for r in charges),
             article_token=article_token(pid, meta) if meta else "",
             article_category=meta["category"] if meta else "",
             versions=versions,

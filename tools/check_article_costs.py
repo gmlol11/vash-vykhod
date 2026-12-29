@@ -123,6 +123,9 @@ class GenerationTests(DeskCase):
         card = self.client.get("/desk/prep/garden/?variant=wow")
         for code in ("classic", "wow"):
             self.assertContains(card, f'data-variant="{code}"')
+        self.assertContains(card, "История расходов")
+        self.assertContains(card, "Веб-поиск")
+        self.assertEqual(len(card.context["charges"]), 2)
         self.assertNotContains(card, "fixture-value")
         self.assertNotContains(card, "private template")
         self.assertFalse(Draft.objects.exists() or Publication.objects.exists())
@@ -173,3 +176,55 @@ class GenerationTests(DeskCase):
         self.assertEqual(ArticleVariant.objects.get().block["text"], "Сверено")
         self.assertEqual(Generation.objects.last().state, "superseded")
         self.assertEqual(budget()["held"], 0)
+
+    def test_edit_only_a_category_and_reject_stale_writes(self, send, load):
+        send.return_value = response()
+        generate_one(self.p, "classic", basis="assigned")
+        generate_one(self.p, "wow", basis="candidate")
+        self.client.force_login(self.user)
+        prep = "/desk/prep/garden/"
+        url = prep + "save-article/"
+        variants = self.client.get(prep).context["variants"]
+        data = {"category": "wow", "meta": variants["wow"]["meta"], "text": "Первая редакция"}
+        first = self.client.post(url, data)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(self.client.post(url, {**data, "category":"classic"}).status_code, 400)
+        self.assertEqual(self.client.post(url, {**data, "text":"Устаревший текст"}).status_code, 409)
+        self.assertEqual(self.client.post(url, {"category":"wow", "text":"Без версии"}).status_code, 409)
+        self.assertEqual(self.client.post(url, {"category":"parents", "text":"Для родителей"}).status_code, 200)
+        self.assertEqual(self.client.post(url, {"category":"mask", "text":"Без шаблона"}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"category":"avant", "text":"  "}).status_code, 400)
+        self.assertEqual(ArticleVariant.objects.get(category="wow").block["text"], "Первая редакция")
+        self.assertEqual(ArticleVariant.objects.get(category="classic").block["text"], variants["classic"]["text"])
+        self.assertEqual(send.call_count, 2)
+        self.assertFalse(Draft.objects.exists() or Publication.objects.exists())
+        common = {"action":"draft", "revision":0, "article":"Первая редакция",
+                  "article_meta":first.json()["meta"]}
+        self.assertEqual(self.client.post(prep, common).status_code, 302)
+        latest = self.client.get(prep).context["variants"]["wow"]["meta"]
+        new = self.client.post(url, {**data,"meta":latest,"text":"Вторая редакция"})
+        self.assertEqual(new.status_code, 200)
+        self.assertEqual(self.client.post(prep, {**common,"article_meta":latest,"revision":1,"intro":"Вступление"}).status_code, 302)
+        self.assertEqual(ArticleVariant.objects.get(category="wow").block["text"], "Вторая редакция")
+        self.assertEqual(next(b["text"] for b in Draft.objects.get().blocks if b["kind"]=="article"), "Первая редакция")
+
+
+class EditingRequestTests(TestCase):
+    @patch.dict("os.environ", OPENAI_API_KEY="fixture-value")
+    @patch("curator.articles.HTTPSConnection")
+    def test_edit_paragraph_targets_without_search(self, connection):
+        import json
+        from curator.articles import FORMATS, call_openai
+        result = connection.return_value.getresponse.return_value
+        result.status = 200
+        result.read.return_value = b'{"status":"completed"}'
+        original = "Заголовок\n\n" + "\n\n".join(["Сцена и декорации. " * 26] * 7)
+        call_openai(original, FORMATS["avant"], editing=True)
+        request = json.loads(connection.return_value.request.call_args.args[2])
+        self.assertEqual(request["input"], original)
+        self.assertEqual(request["model"], "gpt-6-luna")
+        self.assertNotIn("tools", request)
+        self.assertNotIn("include", request)
+        self.assertIn("7 абзац", request["instructions"])
+        self.assertIn("2500", request["instructions"])
+        self.assertFalse(request["store"])

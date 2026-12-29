@@ -341,3 +341,17 @@ table small {display: block; font-size: 13px; margin-top: 4px}
   .article-filters {grid-template-columns:minmax(0,1fr); gap:8px}
   .article-totals {align-items:start; gap:12px; font-size:14px}
 }
+
+#variant-dialog {width:min(94vw,800px)}
+#variant-text {min-height:42dvh; font:17px/1.6 Georgia,serif}
+#variant-form {gap:12px}
+#variant-form p {color:var(--muted); font-size:14px}
+.article-creation {gap:6px}
+.article-options:has(#write-variant:not([hidden])) {align-items:center}
+
+.charge {display:grid; grid-template-columns:1.6fr 1fr auto; gap:8px; padding:12px 0; border-top:1px solid var(--line); font-variant-numeric:tabular-nums}
+.charge>div:last-child {text-align:right}
+@media(max-width:700px){
+  .charge {grid-template-columns:1fr auto}
+  .charge>div:nth-child(2) {grid-row:2; grid-column:1/-1}
+}

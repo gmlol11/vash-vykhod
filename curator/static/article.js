@@ -7,7 +7,7 @@
   const result=byId('article-result'), accept=byId('use-article'), dismiss=byId('dismiss-article')
   const basis=byId('article-basis')
   const saved=JSON.parse(byId("saved-variants")?.textContent||"{}")
-  const variants=document.querySelectorAll("[data-variant]")
+  const variants=byId("variant-buttons")
   let pending=false, suggestion=null
   function selectFormat(){
     const chosen=picker.selectedOptions[0]
@@ -22,7 +22,9 @@
     accept.disabled=pending||chosen.value!==suggestion?.category
     dismiss.disabled=pending
     picker.disabled=pending
-    for(const button of variants){
+    byId("edit-variant").disabled=accept.disabled
+    byId("write-variant").hidden=!chosen.value||!!saved[chosen.value]||pending||suggestion?.category===chosen.value
+    for(const button of variants.querySelectorAll("[data-variant]")){
       button.disabled=pending
       button.setAttribute("aria-pressed",String(!!suggestion?.saved&&button.dataset.variant===suggestion.category))
     }
@@ -57,6 +59,7 @@
     byId("result-heading").textContent=(data.saved?"Сохранённая статья · ":"Предложение · ")+option.textContent
     byId("result-cost").textContent=data.saved?(data.candidate?"Сверьте категорию в матрице.":"Просмотр без расходов"):"Расход за запрос · "+data.cost
     dismiss.textContent=data.saved?"Закрыть":"Отклонить"
+    byId("edit-variant").textContent=data.saved?"Редактировать статью":"Проверить и сохранить статью"
     count(byId("result-count"),data.text,option.value)
     output.replaceChildren()
     sources.replaceChildren()
@@ -140,7 +143,7 @@
   }
   article.addEventListener("input",measure)
   window.addEventListener("beforeunload",e=>{
-    if(pending||(suggestion&&!suggestion.saved)){e.preventDefault();e.returnValue=""}
+    if(pending||(suggestion&&!suggestion.saved)||(dialog.open&&field.value!==field.defaultValue)){e.preventDefault();e.returnValue=""}
   })
   function openVariant(code){
     if(pending||!Array.from(picker.options).some(o=>o.value===code))return
@@ -152,7 +155,66 @@
     if(saved[code])show(saved[code],picker.selectedOptions[0])
     selectFormat()
   }
-  for(const button of variants)button.onclick=()=>openVariant(button.dataset.variant)
+  const dialog=byId("variant-dialog"), field=byId("variant-text")
+  const submit=byId("save-variant"), failure=byId("variant-error")
+  function editVariant(item){
+    const option=picker.selectedOptions[0]
+    if(pending||!option.value)return
+    if(!item&&suggestion&&!suggestion.saved&&!confirm("Закрыть несохранённое предложение?"))return
+    const code=option.value
+    byId("variant-heading").textContent="Статья · "+option.textContent
+    field.value=field.defaultValue=item?.text||""
+    field.oninput=()=>count(byId("variant-count"),field.value,code)
+    field.oninput()
+    failure.hidden=true
+    dialog.showModal()
+    byId("variant-form").onsubmit=async e=>{
+      e.preventDefault()
+      if(submit.disabled)return
+      field.readOnly=submit.disabled=true
+      failure.hidden=true
+      try{
+        const response=await fetch("save-article/",{
+          method:"POST",mode:"same-origin",headers:{"X-CSRFToken":form.elements.csrfmiddlewaretoken.value},
+          body:new URLSearchParams({category:code,meta:item?.meta||"",text:field.value})
+        })
+        if(response.redirected||response.status===403)throw Error()
+        const data=await response.json()
+        if(!response.ok){
+          failure.textContent=data.error
+          failure.hidden=false
+          return
+        }
+        if(!saved[code]){
+          const button=document.createElement("button")
+          button.type="button";button.className="light";button.dataset.variant=code
+          button.textContent=data.label
+          variants.append(button)
+          variants.parentElement.hidden=false
+        }
+        saved[code]=data
+        dialog.close()
+        suggestion=null
+        openVariant(code)
+        byId("result-cost").textContent="Статья сохранена. Общий черновик не изменился."
+      }catch{
+        failure.textContent="Не удалось подтвердить сохранение. Проверьте соединение и вход в кабинет. Ваш текст остался в форме."
+        failure.hidden=false
+      }finally{
+        field.readOnly=submit.disabled=false
+      }
+    }
+  }
+  dialog.oncancel=e=>{
+    if(submit.disabled||(field.value!==field.defaultValue&&!confirm("Закрыть без сохранения правок?")))e.preventDefault()
+  }
+  byId("cancel-variant").onclick=()=>dialog.requestClose()
+  byId("edit-variant").onclick=()=>editVariant(suggestion)
+  byId("write-variant").onclick=()=>editVariant(null)
+  variants.onclick=e=>{
+    const button=e.target.closest("[data-variant]")
+    if(button)openVariant(button.dataset.variant)
+  }
   selectFormat()
   measure()
   const requested=new URLSearchParams(location.search).get("variant")

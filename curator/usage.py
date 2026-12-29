@@ -67,7 +67,7 @@ def reserve(production, code, batch, *, editing=False):
                                      batch=batch, hold_usd=hold), revision
 
 
-def finish(entry, state, response=None, *, editing=False):
+def finish(entry, state, response=None, *, editing=False, length=0):
     entry.finished = timezone.now()
     entry.state = state
     if response is not None:
@@ -76,7 +76,7 @@ def finish(entry, state, response=None, *, editing=False):
                 raise ValueError("Модель не совпала")
             entry.cost_usd, entry.usage = charge(response)
             if editing:
-                entry.usage["edits"] = 1
+                entry.usage.update(edits=1, length=length)
             entry.response_id = str(response.get("id", ""))[:128]
             entry.hold_usd = 0
         except (KeyError, AttributeError, ValueError, TypeError):

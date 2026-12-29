@@ -4,15 +4,23 @@
     <a href="/desk/articles/">Все статьи и расходы</a>
     <a href="#article-text">Перейти к тексту</a>
   </div>
-  {% if variants %}
-  <div class="stack variant-box">
-    <div class="row"><strong>Сохранённые статьи</strong>
+  <div class="stack variant-box" {% if not variants %}hidden{% endif %}>
+    <div class="row" id="variant-buttons"><strong>Сохранённые статьи</strong>
       {% for code,v in variants.items %}<button class="light" type="button" aria-pressed="false" data-variant="{{ code }}">{{ v.label }}{% if v.candidate %} · сверить категорию{% endif %}</button>{% endfor %}
     </div>
     <small>Просмотр бесплатный. Сохранение черновика обновляет только выбранную версию. Зрителям доступна последняя публикация.</small>
   </div>
   {{ variants|json_script:"saved-variants" }}
-  {% endif %}
+  <dialog id="variant-dialog" aria-labelledby="variant-heading">
+    <form id="variant-form" class="stack">
+      <h2 id="variant-heading">Редактор статьи</h2>
+      <label>Текст статьи<textarea id="variant-text" required maxlength="8000" aria-describedby="variant-count" autofocus></textarea></label>
+      <strong id="variant-count"></strong>
+      <p>Изменения сохранятся только в этой категории. Общий черновик и публикация останутся без изменений.</p>
+      <div id="variant-error" class="notice" role="alert" hidden></div>
+      <div class="row"><button id="save-variant">Сохранить статью</button><button type="button" class="light" id="cancel-variant">Отмена</button></div>
+    </form>
+  </dialog>
   <div class="article-options">
     <label>Для кого и о чём пишем
       <select id="article-category">
@@ -34,13 +42,27 @@
         </optgroup>
       </select>
     </label>
-    <button id="generate-article" type="button" disabled {% if generator.blocked or conflict %}data-blocked{% endif %}>Сгенерировать статью</button>
+    <div class="stack article-creation"><button id="generate-article" type="button" disabled {% if generator.blocked or conflict %}data-blocked{% endif %}>Сгенерировать статью</button>
+      <button id="write-variant" class="light" type="button" hidden>Написать вручную</button>
+    </div>
     <div>
       <small id="article-range">{% if generator.recommended %}По оценкам подходят {% for item in generator.recommended %}«{{ item.label }}»{% if not forloop.last %}, {% endif %}{% endfor %}.{% else %}Для этой постановки пока нет подсказки. Выберите категорию вручную.{% endif %}</small>
       <small>Платный запрос создаёт предложение. Ваш текст останется в форме.</small>
     </div>
   </div>
   <details id="article-basis" hidden><summary>Почему эта категория</summary><p></p><a target="_blank" rel="noopener noreferrer" hidden>Источник оценки ↗</a></details>
+  {% if charges %}
+  <details id="article-charges"><summary>История расходов · {{ spent|floatformat:2 }} ₽ за спектакль</summary>
+    {% for c in charges %}
+    <div class="charge">
+      <div><strong>{{ c.label }}</strong> · {% if c.usage.edits %}Редактура{% elif c.batch %}Массовая генерация{% else %}Запрос куратора{% endif %}
+        <small>{{ c.started|date:"d.m.Y H:i" }} · {{ c.status_label }} · {{ c.model }}</small></div>
+      <div>{% if c.usage %}Веб-поиск · {{ c.usage.searches }}<small>Токены · ввод {{ c.usage.input }} · вывод {{ c.usage.output }}</small>{% endif %}</div>
+      <div>{% if c.reserve %}Резерв {{ c.reserve|floatformat:2 }} ₽{% else %}{{ c.rub|floatformat:2 }} ₽<small>{{ c.cost_usd|floatformat:6 }} USD</small>{% endif %}</div>
+    </div>
+    {% endfor %}
+  </details>
+  {% endif %}
   <details class="article-data"><summary>Что получит OpenAI · {{ generator.model }}</summary>
     <p>Промпт выбранной категории, «{{ p.published.title }}», {{ p.theatre }}, театральный сезон. Модель сверит факты через веб-поиск. Приватные заметки, текст редактора и ответы зрителей в запрос не входят.</p>
     <p>Для детской подготовки выбирайте возраст читателя. Сверьте его с возрастным ограничением спектакля. {% if p.published.age != None %}В афише указано {{ p.published.age }}+.{% endif %}</p>
@@ -56,9 +78,10 @@
       <aside class="stack">
         <strong id="result-count"></strong>
         <span id="result-cost"></span>
-        <p>Сверьте имена, даты и состав с материалами театра. После вставки текст можно редактировать.</p>
+        <p>Сверьте имена, даты и состав с материалами театра. В общий черновик можно вставить одну статью.</p>
         <div class="result-actions">
-          <button type="button" id="use-article">Вставить в черновик</button>
+          <button type="button" id="edit-variant">Редактировать статью</button>
+          <button type="button" class="light" id="use-article">Вставить в черновик</button>
           <button type="button" class="light" id="dismiss-article">Отклонить</button>
         </div>
         <div id="result-sources" class="stack"></div>

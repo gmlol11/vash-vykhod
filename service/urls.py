@@ -31,12 +31,13 @@ from curator.matrix import matrix
 
 urlpatterns += [path("desk/matrix/", matrix)]
 
-from curator.editor import editor
+from curator.editor import editor, save_article
 from curator.articles import generate
 from curator.library import library
 
 urlpatterns += [path("desk/articles/", library), path("desk/prep/<str:pid>/", editor)]
-urlpatterns += [path("desk/prep/<str:pid>/generate/", generate)]
+urlpatterns += [path("desk/prep/<str:pid>/generate/", generate),
+                path("desk/prep/<str:pid>/save-article/", save_article)]
 from curator.publication import prep_api, public_page, release_view
 
 urlpatterns += [
