@@ -33,6 +33,12 @@ if(document.body.dataset.service==="live"){
     b.onclick=fn
     return b
   }
+  function tab(key){
+    try{return JSON.parse(sessionStorage.getItem(key))}catch{return null}
+  }
+  function keep(key,value){
+    try{sessionStorage.setItem(key,JSON.stringify(value))}catch{}
+  }
   function remember(key,value){
     try{localStorage.setItem(key,JSON.stringify(value))}catch{}
   }
@@ -232,44 +238,71 @@ if(document.body.dataset.service==="live"){
   let catalog, latest, limit=12, viewRows=[], activeSource="shortlist", catalogStale=false
   const staleNotice="Расписание устарело. Спектакли можно посмотреть, даты пока недоступны."
   let focusPid=null, readyRun=null, loadedAt=0
-  const selections={afisha:new Map(),shortlist:new Map()}
+  const selection=new Map()
   const filters=$("#filters"), bar=$("#pick-bar")
-  const picks=()=>selections[activeSource]
   const pickError=$("#pick-bar [role=alert]")
   const list=$("#list-items")
+  const day=d=>d.start.slice(0,10)
+  const savedFilters=tab("vv-filters")||{}
+  function restoreSelection(items){
+    const pending=tab("vv-evenings")
+    if(!Array.isArray(pending))return
+    selection.clear()
+    for(const entry of pending.slice(0,2)){
+      const item=items.find(i=>i.pid===entry?.pid)
+      const date=item?.dates.find(d=>d.id===entry.id&&d.start===entry.start)
+      if(date)selection.set(item.pid,{item,date,from:entry.from})
+    }
+    if(selection.size!==pending.length){
+      $("#selection-notice").hidden=false
+      changed()
+    }
+  }
+  function changed(){
+    readyRun=null
+    keep("vv-source",activeSource)
+    keep("vv-additions",[])
+    keep("vv-evenings",[...selection.values()].map(({item,date,from})=>({
+      pid:item.pid,id:date.id,start:date.start,from
+    })))
+    updateBar()
+  }
+  function mark(node){
+    const select=node.querySelector("select"), b=node.querySelector("button")
+    if(!select||!b)return
+    const previous=selection.get(node.dataset.pid)?.date
+    const selected=previous?.id===select.value
+    b.textContent=selected?"Убрать из выбора":previous?"Заменить дату":"Выбрать вечер"
+    b.setAttribute("aria-pressed",selected)
+    node.classList.toggle("selected",selected)
+  }
   function updateBar(){
-    const chosen=picks()
-    bar.hidden=!chosen.size||!["shortlist","afisha"].includes(screen())
-    $("#shortlist-count").textContent="Выбрано "+chosen.size+" из 2"
-    $("#picked").replaceChildren(...Array.from(chosen,([pid,{item,date}])=>{
-      const b=button(item.title+" ×",()=>{
-        chosen.delete(pid)
-        updateBar()
+    bar.hidden=!selection.size||!["shortlist","afisha"].includes(screen())
+    $("#shortlist-count").textContent="Выбрано "+selection.size+" из 2"
+    $("#picked").replaceChildren(...Array.from(selection,([pid,{item,date}])=>{
+      const b=button("",()=>{
+        selection.delete(pid)
+        changed()
       })
-      b.title=dateLabel(date.start)
-      b.setAttribute("aria-label","Убрать "+item.title)
+      b.append(el("span",item.title),el("small",dateLabel(date.start)+" ×"))
+      b.setAttribute("aria-label","Убрать "+item.title+", "+dateLabel(date.start))
       return b
     }))
-    for(const node of all("#"+activeSource+" article[data-pid]")){
-      const selected=chosen.has(node.dataset.pid)
-      const b=node.querySelector("button")
-      if(!b)continue
-      b.textContent=selected?"Убрать из выбора":"Выбрать вечер"
-      b.setAttribute("aria-pressed",selected)
-      node.classList.toggle("selected",selected)
-      node.querySelector("select").disabled=selected
-    }
+    all("#"+activeSource+" article[data-pid]").forEach(mark)
     pickError.textContent=""
   }
   function selectShow(item,date){
-    const chosen=picks()
-    if(chosen.has(item.pid)) chosen.delete(item.pid)
-    else if(chosen.size===2){pickError.textContent="Выбраны два вечера. Уберите один, чтобы добавить другой.";return}
-    else if([...chosen.values()].some(p=>p.date.start.slice(0,10)===date.start.slice(0,10))){
+    const current=selection.get(item.pid)
+    if(current?.date.id===date.id)selection.delete(item.pid)
+    else if(!current&&selection.size===2){
+      pickError.textContent="Выбраны два вечера. Уберите один, чтобы добавить другой."
+      return
+    }else if([...selection.values()].some(p=>p.item.pid!==item.pid&&day(p.date)===day(date))){
       pickError.textContent="На этот день уже выбран спектакль. Выберите другую дату."
       return
-    }else chosen.set(item.pid,{item,date})
-    updateBar()
+    }else selection.set(item.pid,{item,date,from:activeSource})
+    $("#selection-notice").hidden=true
+    changed()
   }
   function poster(item,mode){
     const article=el("article","","live-card")
@@ -284,7 +317,7 @@ if(document.body.dataset.service==="live"){
     }
     const label=el("label","Дата и цена"), select=el("select")
     const reason=el("p","","reason"), fact=el("p","","fact")
-    const current=picks().get(item.pid)
+    const current=selection.get(item.pid)
     for(const d of item.dates){
       select.add(new Option([dateLabel(d.start),price(d)].filter(Boolean).join(" · "),d.id))
     }
@@ -299,6 +332,7 @@ if(document.body.dataset.service==="live"){
       select.onchange()
       details.append(reason,fact)
     }
+    select.addEventListener("change",()=>{mark(article);pickError.textContent=""})
     label.append(select)
     details.append(label,button("Выбрать вечер",()=>selectShow(item,date()),"quiet"))
     return article
@@ -334,6 +368,7 @@ if(document.body.dataset.service==="live"){
   function showList(){
     const q=short(filters.elements.search.value),theatre=filters.elements.theatre.value,when=filters.elements.when.value
     const available=filters.elements.available.checked
+    keep("vv-filters",{...Object.fromEntries(new FormData(filters)),limit})
     const rows=[]
     for(const item of viewRows){
       if(theatre&&item.theatre!==theatre || !short(item.title+" "+item.theatre).includes(q))continue
@@ -368,10 +403,21 @@ if(document.body.dataset.service==="live"){
     try{
       viewRows=await getCatalog()
       if(screen()!=="afisha")return
+      restoreSelection(viewRows)
       const select=filters.elements.theatre, prev=select.value
       select.replaceChildren(new Option("Все театры",""))
       for(const name of [...new Set(viewRows.map(i=>i.theatre))].sort((a,b)=>a.localeCompare(b,"ru")))select.add(new Option(name,name))
       select.value=prev
+      if(!filters.dataset.ready){
+        filters.dataset.ready="1"
+        const {search,theatre,when,available,limit:page}=savedFilters
+        filters.elements.search.value=search||""
+        select.value=theatre||""
+        if(select.selectedIndex<0)select.value=""
+        filters.elements.when.value=when||""
+        filters.elements.available.checked=!!available
+        if(Number.isInteger(page))limit=Math.max(12,page)
+      }
       if(focusPid){
         filters.elements.search.value=viewRows.find(i=>i.pid===focusPid)?.title||""
         select.value=viewRows.find(i=>i.pid===focusPid)?.theatre||""
@@ -391,10 +437,9 @@ if(document.body.dataset.service==="live"){
         const result=await request("/api/recommendations/",profile)
         if(screen()!=="shortlist")return
         latest={...result,time:Date.now()}
-        for(const [pid,p] of picks()){
-          if(!result.items.some(i=>i.pid===pid&&i.dates.some(d=>d.id===p.date.id)))picks().delete(pid)
-        }
       }
+      if(tab("vv-evenings")?.length)restoreSelection(await getCatalog())
+      if(screen()!=="shortlist")return
       area.replaceChildren(...latest.items.map(i=>poster(i,"shortlist")))
       $("#shortlist-description").textContent=latest.items.some(i=>i.preview)
         ?"Выберите один или два вечера в разные дни. Подбор основан на предварительных оценках."
@@ -414,46 +459,100 @@ if(document.body.dataset.service==="live"){
     row.append(photo(item),words)
     return row
   }
+  function renderExtras(items){
+    const area=$("#curation-items")
+    const alert=$("#curation [role=alert]")
+    const stored=tab("vv-additions")
+    const previous=Array.isArray(stored)?stored:[]
+    const rows=items.map(item=>{
+      const row=el("div","","extra live-card")
+      const label=el("label"), box=el("input"), text=el("span"), dates=el("select")
+      box.type="checkbox"
+      text.append(el("strong",item.title),el("small",item.theatre))
+      label.append(box,text)
+      dates.setAttribute("aria-label","Дата и цена · "+item.title)
+      for(const d of item.dates)dates.add(new Option([dateLabel(d.start),price(d)].filter(Boolean).join(" · "),d.id))
+      const saved=item.dates.find(d=>previous.some(p=>p?.id===d.id&&p.start===d.start))
+      if(saved){box.checked=true;dates.value=saved.id}
+      row.append(label,dates,el("small","","conflict"))
+      box.onchange=dates.onchange=update
+      return {row,box,dates,options:item.dates}
+    })
+    area.replaceChildren(...rows.map(r=>r.row))
+    function update(){
+      const selected=rows.filter(r=>r.box.checked)
+      const chosenDays=new Set(selected.map(r=>day(r.options[r.dates.selectedIndex])))
+      for(const {box,dates,options,row} of rows){
+        for(const [i,d] of options.entries()){
+          dates.options[i].disabled=chosenDays.has(day(d))&&!(box.checked&&i===dates.selectedIndex)
+        }
+        const free=[...dates.options].findIndex(o=>!o.disabled)
+        if(free!==-1&&dates.selectedOptions[0]?.disabled)dates.selectedIndex=free
+        dates.disabled=free===-1
+        box.disabled=dates.disabled||(!box.checked&&selected.length>=2)
+        box.value=dates.value
+        row.querySelector(".conflict").textContent=dates.disabled?"Дни заняты. Измените дату другого спектакля.":""
+      }
+      keep("vv-additions",selected.map(r=>({id:r.box.value,start:r.options[r.dates.selectedIndex].start})))
+      alert.textContent=""
+      $("#curation-empty").textContent=!items.length?"Нет доступных дополнений. Сохраните выбранные вечера.":
+        selected.length===2?"Добавлены два показа. Снимите отметку, чтобы заменить один из них.":
+        "По желанию добавьте до двух показов в разные дни."
+    }
+    update()
+    if(previous.some(p=>!rows.some(r=>r.box.checked&&r.box.value===p?.id))){
+      alert.textContent="Некоторые дополнения стали недоступны. Проверьте даты."
+    }
+  }
   const proceed=$("#shortlist-next")
-  proceed.onclick=async()=>{
-    const chosen=[...picks().values()]
-    if(!chosen.length)return
+  async function preview(reopening=false){
+    const chosen=[...selection.values()]
     const source=activeSource
+    const here=screen()
+    if(!chosen.length){if(reopening)location.replace("#"+source);return}
     proceed.disabled=true
     proceed.textContent="Подбираем…"
     pickError.textContent=""
     try{
-      const run=source==="afisha"?await request("/api/recommendations/",{catalog_pids:[...picks().keys()],depth:profile.depth}):latest
+      if(chosen.every(s=>s.from==="shortlist")&&!latest){
+        latest={...await request("/api/recommendations/",profile),time:Date.now()}
+      }
+      const matches=chosen.every(s=>s.from==="shortlist"&&latest?.items.some(i=>i.pid===s.item.pid&&i.dates.some(d=>d.id===s.date.id)))
+      const run=matches?latest:await request("/api/recommendations/",{
+        catalog_pids:[...selection.keys()],depth:profile.depth
+      })
       const ids=chosen.map(s=>s.date.id)
-      if(!ids.every(id=>run.items.some(i=>i.dates.some(d=>d.id===id))))throw Error("Доступность изменилась. Выберите даты заново.")
+      if(!chosen.every(s=>run.items.some(i=>i.pid===s.item.pid&&i.dates.some(d=>d.id===s.date.id&&d.start===s.date.start)))){
+        catalog=latest=null
+        throw Error("Доступность изменилась. Обновите список и выберите даты заново.")
+      }
       const data=await request("/api/program/",{run_id:run.run_id,chosen:ids,preview:true})
-      if(screen()!==source)return
+      if(screen()!==here||chosen.length!==selection.size||chosen.some(s=>selection.get(s.item.pid)!==s))return
       readyRun={run_id:run.run_id,chosen:ids}
+      keep("vv-source",source)
       $("#change-selection").href="#"+source
       $("#replace-warning").hidden=$("#nav-count").hidden
       $("#curation-picks").replaceChildren(...chosen.map(s=>summaryCard(s.item,s.date)))
-      $("#curation-items").replaceChildren(...data.items.map(item=>{
-        const d=item.dates[0], row=el("label","","extra live-card"),box=el("input")
-        box.type="checkbox"
-        box.value=d.id
-        box.dataset.day=d.start.slice(0,10)
-        const text=el("span")
-        text.append(el("strong",item.title),el("small",item.theatre),el("small",[dateLabel(d.start),price(d)].filter(Boolean).join(" · ")))
-        row.append(box,text)
-        box.onchange=()=>{
-          const others=all("#curation-items input:checked").filter(b=>b!==box)
-          const same=others.some(b=>b.dataset.day===box.dataset.day)
-          const invalid=box.checked&&(same||others.length>1)
-          if(invalid)box.checked=false
-          $("#curation [role=alert]").textContent=invalid?(same?"На эту дату уже выбран показ.":"Можно добавить не более двух показов."):""
-        }
-        return row
-      }))
-      $("#curation-empty").textContent=data.items.length?"Можно добавить ещё до двух показов в разные дни.":"Нет доступных дополнений. Сохраните выбранные вечера."
-      $("#curation [role=alert]").textContent=""
-      location.hash="curation"
-    }catch(e){pickError.textContent=e.message}
-    finally{proceed.disabled=false;proceed.textContent="Подобрать дополнения"}
+      renderExtras(data.items)
+      if(reopening)route()
+      else location.hash="curation"
+    }catch(e){
+      if(reopening)retry($("#curation-picks"),e,reopenProgram)
+      else pickError.textContent=e.message
+    }finally{proceed.disabled=false;proceed.textContent="Подобрать дополнения"}
+  }
+  proceed.onclick=()=>preview()
+  async function reopenProgram(){
+    activeSource=tab("vv-source")==="afisha"?"afisha":"shortlist"
+    $("#change-selection").href="#"+activeSource
+    $("#curation-save").disabled=true
+    loading($("#curation-picks"))
+    try{
+      const items=await getCatalog()
+      if(screen()!=="curation")return
+      restoreSelection(items)
+      await preview(true)
+    }catch(e){retry($("#curation-picks"),e,reopenProgram)}
   }
   const save=$("#curation-save")
   save.onclick=async()=>{
@@ -462,9 +561,8 @@ if(document.body.dataset.service==="live"){
     const additions=all("#curation-items input:checked").map(i=>i.value)
     try{
       await request("/api/program/",{...readyRun,additions})
-      selections.afisha.clear()
-      selections.shortlist.clear()
-      readyRun=null
+      selection.clear()
+      changed()
       location.hash="program"
     }catch(error){$("#curation [role=alert]").textContent=error.message}
     finally{save.disabled=false}
@@ -479,6 +577,7 @@ if(document.body.dataset.service==="live"){
       count.textContent=data.shows.length
       count.hidden=!data.shows.length
       $("#empty-program").hidden=!!data.shows.length
+      $("#resume-picks").hidden=!tab("vv-evenings")?.length
       $("#program-info").textContent=data.shows.length?"Сохранено в этом браузере. Стоимость и места уточните у продавца.":""
       area.replaceChildren(...data.shows.map(s=>{
         const row=summaryCard(s,s), actions=el("div","","actions")
@@ -501,10 +600,10 @@ if(document.body.dataset.service==="live"){
   function route(){
     const sections=all("main>section")
     const id=sections.some(s=>s.id===screen())?screen():"welcome"
-    if(id==="curation"&&!readyRun){location.replace("#"+activeSource);return}
+    if(id==="curation"&&!readyRun&&!tab("vv-evenings")?.length){location.replace("#program");return}
     bar.hidden=true
     for(const s of sections)s.hidden=s.id!==id
-    const nav=id==="afisha"?"list":id==="program"?"saved":id==="welcome"?"":"profile"
+    const nav=id==="afisha"?"list":["program","curation"].includes(id)?"saved":id==="welcome"?"":"profile"
     for(const a of all("nav a")){
       if(a.id==="nav-"+nav)a.setAttribute("aria-current","page")
       else a.removeAttribute("aria-current")
@@ -515,6 +614,10 @@ if(document.body.dataset.service==="live"){
     else{
       heading.tabIndex=-1
       heading.focus({preventScroll:true})
+    }
+    if(id==="curation"){
+      $("#curation-save").disabled=!readyRun
+      if(!readyRun)reopenProgram()
     }
     if(id==="afisha")afisha()
     if(id==="shortlist")offer()

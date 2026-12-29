@@ -132,6 +132,7 @@
     <p id="shortlist-description">Выберите один или два показа в разные дни. Время московское.</p>
     <div class="recommendations" id="shortlist-items" aria-live="polite"></div>
   </section>
+  <p id="selection-notice" class="notice" role="status" hidden>Доступность изменилась. Выберите замену для пропавшей даты.</p>
   <div id="pick-bar" hidden>
     <div><strong id="shortlist-count" role="status"></strong><div id="picked"></div></div>
     <button type="button" class="primary" id="shortlist-next">Подобрать дополнения</button>
@@ -148,6 +149,7 @@
   </section>
   <section id="program" hidden>
     <div class="row"><h1 id="program-title">Моя программа</h1><a href="#afisha">Открыть афишу</a></div>
+    <a class="quiet" id="resume-picks" href="#curation" hidden>Продолжить выбор вечеров</a>
     <p id="program-info"></p>
     <div id="saved-items" aria-live="polite"></div>
     <div class="empty" id="empty-program" hidden>
