@@ -4,7 +4,6 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import Group
 from django.core.management import call_command
-from django.test import override_settings
 
 from curator.models import ArticleVariant, Generation
 from tools.check_workflows import DeskCase
@@ -180,3 +179,32 @@ class GuideCase(DeskCase):
         self.assertEqual(post(preview=True)["items"][0]["dates"][0]["category"], "parents")
         p.assessments.filter(criterion_id="parents").delete()
         self.assertEqual(post(additions=[str(s.pk)])["shows"][1]["category"], "parents")
+
+    @patch.dict("os.environ", {"OPENAI_API_KEY": "fixture"})
+    @patch("curator.articles.send_response")
+    def test_partial_batch_does_not_repeat_or_lose_success(self, send):
+        from django.core.management.base import CommandError
+        other = self.variant("classic")
+        send.side_effect = [answer({"detail": "Не готово"}), answer(notes()), answer(notes("письмо"))]
+        with self.assertRaises(CommandError):
+            call_command("prepare_guides", apply=True)
+        other.refresh_from_db()
+        self.assertEqual(other.guide, notes())
+        call_command("prepare_guides", apply=True)
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.guide, notes("письмо"))
+        self.assertEqual(send.call_count, 3)
+        self.assertEqual(Generation.objects.filter(usage__guides=1).count(), 3)
+
+    def test_new_text_cannot_publish_previous_notes(self):
+        from curator.editor import variant_data
+        self.publish_both()
+        self.a.refresh_from_db()
+        original = self.a.published
+        response = self.client.post("/desk/prep/garden/save-article/", {"category": "parents",
+            "text": self.a.block["text"] + " В зале гаснет свет.", "meta": variant_data(self.a)["meta"]})
+        self.assertEqual(response.status_code, 200)
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.guide, {})
+        self.assertEqual(self.action("publish").status_code, 400)
+        self.assertEqual(self.a.published, original)

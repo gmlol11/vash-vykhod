@@ -26,6 +26,10 @@ ANGLES = {
 }
 
 
+class InvalidGuide(ProviderError):
+    """The provider answered, but the four-part draft is unusable."""
+
+
 def clean_guide(data):
     if not isinstance(data, dict) or not all(isinstance(data.get(k), str) for k in FIELDS):
         raise ValueError("Нужны все четыре части подготовки.")
@@ -47,12 +51,17 @@ def guide_request(item):
             "Не домысливай существование реквизита, музыки, сцен, цитат, наград и биографических фактов. "
             "Трактовки предлагай как гипотезу, которую зритель может проверить. "
             "feature — чем именно эта постановка необычна и как приём меняет смысл. "
-            "watch — дай точное задание для глаз или слуха, ориентир когда и что сравнить в зале. "
+            "watch — дай одно точное задание для глаз или слуха. В какой момент и что сравнить в зале? "
+            "Сформулируй как действие без вопроса, не подсказывай, какой ответ правильный. "
             "detail — удивляющая связь или проверенный факт, которым захочется поделиться в антракте, "
             "и его значение. Не дублируй feature. Если нет факта, предложи конкретное прочтение детали. "
             "question — один живой открытый вопрос собеседнику о конкретном выборе, расхождении трактовок "
             "или впечатлений после спектакля. Можно поспорить. Это должна быть реплика, а не инструкция. "
-            "Каждое поле 1–2 коротких предложения, 65–200 знаков. Не вставляй заголовки и ссылки. "
+            "Разведи четыре мысли. Вопрос для разговора не повторяет задание для просмотра. "
+            "Обращайся на вы, избегай форм со скобками, не предполагай, что собеседники уже не согласны. "
+            "Пиши просто. Не пиши «проверьте гипотезу», «как вам кажется», «обратите внимание». "
+            "Каждое поле 1–2 коротких предложения, 65–180 знаков. Не вставляй заголовки и ссылки. "
+            "Только в question задай один вопрос. Последний символ поля question — знак ? без кавычек. "
             "Без пересказа, развязки, спойлеров, рекламы, общих советов и вводных слов. "
             "Проверь, что реплики нельзя перенести в другую постановку без изменений."
         ),
@@ -95,9 +104,13 @@ def generate_guide(item, actor=None):
     except ProviderError as exc:
         finish(entry, "rejected" if exc.rejected else "unknown")
         raise
-    except Exception as exc:
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
         finish(entry, "invalid" if response else "unknown", response, guide=True)
-        raise ProviderError("Не удалось получить четыре подсказки. Текущая версия сохранена.") from exc
+        error = InvalidGuide if entry.state == "invalid" else ProviderError
+        raise error("Не удалось получить четыре подсказки. Текущая версия сохранена.") from exc
+    except Exception as exc:
+        finish(entry, "unknown")
+        raise ProviderError("Проверьте связь с OpenAI и журнал расходов.") from exc
     try:
         with transaction.atomic():
             finish(entry, "done", response, guide=True)

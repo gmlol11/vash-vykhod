@@ -6,16 +6,23 @@ from django.db import connections, transaction
 
 from curator.articles import ProviderError
 from curator.card import Conflict
-from curator.guides import generate_guide, publish_guide
+from curator.guides import InvalidGuide, generate_guide, publish_guide
 from curator.models import ArticleVariant
 from curator.usage import BudgetStop, budget
 
 
-def worker(item):
+def run_job(item):
     try:
         generate_guide(item)
+    except InvalidGuide:
+        return f"{item.production_id}/{item.category}"
     except (ValueError, ProviderError, BudgetStop, Conflict) as exc:
         raise CommandError(f"{item.production_id}/{item.category}: {exc or 'Проверьте редакцию.'}") from None
+
+
+def worker(item):
+    try:
+        return run_job(item)
     finally:
         connections.close_all()
 
@@ -52,9 +59,15 @@ class Command(BaseCommand):
         work = iter(pending)
         count = len(pending)
         done = 0
+        invalid = []
         with ThreadPoolExecutor(max_workers=workers) as pool:
             while group := list(islice(work, workers)):
-                list(pool.map(worker, group))
+                results = pool.map(worker, group) if workers > 1 else map(run_job, group)
+                invalid.extend(failed for failed in results if failed)
                 done += len(group)
-                self.stdout.write(f"progress={done}/{count} rub={budget()['rub']:.2f}")
+                self.stdout.write(f"progress={done}/{count} invalid={len(invalid)} rub={budget()['rub']:.2f}")
                 self.stdout.flush()
+                if len(invalid) >= 5 and len(invalid)*4 >= done:
+                    break
+        if invalid:
+            raise CommandError("Неполные подсказки: " + ", ".join(invalid))
