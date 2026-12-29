@@ -130,6 +130,26 @@ class GenerationTests(DeskCase):
         self.assertNotContains(card, "private template")
         self.assertFalse(Draft.objects.exists() or Publication.objects.exists())
 
+    def test_near_miss_is_edited_from_its_new_length_and_metered(self, send, load):
+        from curator.articles import polish_one
+        send.side_effect = [response(3400), response(2599), response(2321)]
+        generate_one(self.p, "avant", basis="assigned")
+        self.assertTrue(polish_one(self.p, "avant"))
+        self.assertEqual(len(send.call_args_list[-1].args[0]), 2599)
+        self.assertEqual(list(Generation.objects.order_by("pk").values_list("state", flat=True)),
+                         ["done","off_length","done"])
+        self.assertEqual(budget()["held"], 0)
+        self.assertEqual(len(ArticleVariant.objects.get().block["text"]),2321)
+
+    def test_no_retry_without_progress(self, send, load):
+        from curator.articles import polish_one
+        send.side_effect = [response(3100), response(3220)]
+        generate_one(self.p, "avant", basis="assigned")
+        self.assertFalse(polish_one(self.p, "avant"))
+        self.assertEqual(send.call_count, 2)
+        self.assertEqual(budget()["held"], 0)
+        self.assertEqual(len(ArticleVariant.objects.get().block["text"]),3100)
+
     def test_edit_locks_revision_and_counts_both_requests(self, send, load):
         from curator.articles import polish_one
         send.return_value = response(3200)
@@ -155,6 +175,9 @@ class GenerationTests(DeskCase):
         self.assertEqual(text, "Зал\n\nТеатр открылся.")
         self.assertEqual(len(links), 2)
         self.assertTrue(all(x["url"].startswith("https://") for x in links))
+        t, refs = clean_text("Автор.¹\n\nСцена. Обзор\n\n¹ Подробности.", [links[-1]])
+        self.assertEqual(t, "Автор.\n\nСцена.")
+        self.assertEqual(len(refs), 1)
         item = ArticleVariant.objects.create(production=self.p, category="wow", basis="manual",
                                              block={"text":"Ручная правка"}, actor=self.user)
         self.assertFalse(polish_one(self.p, "wow"))

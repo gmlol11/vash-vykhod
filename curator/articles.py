@@ -147,6 +147,12 @@ def clean_text(text, refs):
                                            original.rsplit("\n\n", 1)[-1]):
         text = text.rsplit("\n\n", 1)[0]
     text = re.sub(r"\s*cite[^]*", "", text).strip()
+    if links and re.search(r"(?m)^[¹²³⁴⁵⁶⁷⁸⁹]\s+", text):
+        text = re.split(r"(?m)^[¹²³⁴⁵⁶⁷⁸⁹]\s+", text, 1)[0].strip()
+        text = re.sub(r"[¹²³⁴⁵⁶⁷⁸⁹⁰]+", "", text)
+    for title in {r["title"] for r in links}:
+        if len(title) > 3:
+            text = re.sub(r"(?m)(?<=[.!?…]) +"+re.escape(title)+r" *$", "", text)
     if not text:
         raise ValueError("Нет текста статьи")
     if text != original:
@@ -330,8 +336,13 @@ def polish_one(p, code):
     info = block["article"]
     fmt = FORMATS[code]
     text, links = clean_text(block["text"], info.get("citations") or info["sources"])
-    entry = response = None
-    if not fmt.low <= len(text) <= fmt.high:
+    if fmt.low <= len(text) <= fmt.high and text == block["text"]:
+        return False
+    entry = None
+    for _ in range(3):
+        if fmt.low <= len(text) <= fmt.high:
+            break
+        original_length, response = len(text), None
         if len(text) > MAX_TEXT or not os.getenv("OPENAI_API_KEY"):
             raise TemplateError
         entry, revision = reserve(p, code, True, editing=True)
@@ -347,11 +358,14 @@ def polish_one(p, code):
         except Exception:
             finish(entry, "invalid" if response else "unknown", response, editing=True)
             raise
-        if not fmt.low <= len(text) <= fmt.high:
-            finish(entry, "off_length", response, editing=True, length=len(text))
+        if fmt.low <= len(text) <= fmt.high:
+            info["edit"] = entry.pk
+            break
+        finish(entry, "off_length", response, editing=True, length=len(text))
+        center = (fmt.low + fmt.high) // 2
+        if abs(len(text) - center) >= abs(original_length - center):
             return False
-        info["edit"] = entry.pk
-    elif text == block["text"]:
+    else:
         return False
     sources = {r["url"]: {"title": r["title"], "url": r["url"]} for r in links}
     info.update(sources=list(sources.values())[:12], citations=[], revision=item.revision+1)

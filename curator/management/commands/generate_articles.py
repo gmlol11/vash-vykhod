@@ -62,7 +62,7 @@ class Command(BaseCommand):
             for item in ArticleVariant.objects.filter(
                     basis__in=["candidate", "assigned"], actor=None).select_related("production").order_by("pk"):
                 fmt = FORMATS[item.category]
-                text, _ = clean_text(item.block["text"], [])
+                text, _ = clean_text(item.block["text"], item.block["article"].get("sources", []))
                 if text != item.block["text"] or not fmt.low <= len(text) <= fmt.high:
                     jobs.append((item.production, item.category, "polish"))
             done.clear()
