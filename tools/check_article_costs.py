@@ -141,6 +141,22 @@ class GenerationTests(DeskCase):
         self.assertEqual(budget()["held"], 0)
         self.assertEqual(len(ArticleVariant.objects.get().block["text"]),2321)
 
+    def test_fit_whole_paragraphs_after_failed_length_request(self, send, load):
+        import json
+        from curator.articles import fit_paragraphs, FORMATS
+        paragraphs = ["Абзац "+str(i)+" "+("театр и сцена " * 31).strip()+"." for i in range(7)]
+        text = "Заголовок" + "\n\n" + "\n\n".join(paragraphs)
+        short = {"p"+str(2*(i+1)): "Абзац "+str(i)+" "+("театр " * 24).strip()+"." for i in range(7)}
+        fitted = fit_paragraphs(text, json.dumps(short, ensure_ascii=False), FORMATS["avant"])
+        self.assertTrue(2000 <= len(fitted) <= 2500)
+        head, *parts = fitted.split("\n\n")
+        self.assertEqual(head, "Заголовок")
+        self.assertEqual(len(parts), 7)
+        for i, part in enumerate(parts):
+            self.assertIn(part, [paragraphs[i], short[f"p{2*i+2}"]])
+        self.assertEqual(fit_paragraphs(text, '{}', FORMATS["avant"]), text)
+        self.assertEqual(fit_paragraphs(text, '{"p2":"Оборванная фраза"}', FORMATS["avant"]), text)
+
     def test_no_retry_without_progress(self, send, load):
         from curator.articles import polish_one
         send.side_effect = [response(3100), response(3220)]
@@ -251,3 +267,12 @@ class EditingRequestTests(TestCase):
         self.assertIn("7 абзац", request["instructions"])
         self.assertIn("2500", request["instructions"])
         self.assertFalse(request["store"])
+
+        compact = {"p1": "Первая мысль.", "p2": "Вторая мысль."}
+        call_openai(original, FORMATS["avant"], editing=True, compact=compact)
+        request = json.loads(connection.return_value.request.call_args.args[2])
+        self.assertNotIn("tools", request)
+        schema = request["text"]["format"]["schema"]
+        self.assertEqual(list(compact), schema["required"])
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(compact, json.loads(request["input"]))
