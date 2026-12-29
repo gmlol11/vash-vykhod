@@ -263,7 +263,7 @@ if(document.body.dataset.service==="live"){
       remember("vv-profile-ready",true)
       keep("vv-step",0)
       quick.hidden=false
-      latest=null
+      latest=readyRun=null
       location.hash=e.submitter===quick?"shortlist":"portrait"
     }catch(error){$("#profile-error").textContent=error.message}
     finally{submit.disabled=quick.disabled=false}
@@ -286,6 +286,11 @@ if(document.body.dataset.service==="live"){
   const day=d=>d.start.slice(0,10)
   const savedFilters=tab("vv-filters")||{}
   function restoreSelection(items){
+    if(catalogStale){
+      selection.clear()
+      readyRun=latest=catalog=null
+      return
+    }
     const pending=tab("vv-evenings")
     if(!Array.isArray(pending))return
     selection.clear()
@@ -418,6 +423,7 @@ if(document.body.dataset.service==="live"){
       rows.push({...item,dates})
     }
     $("#list-info").textContent="Найдено "+rows.length+" из "+viewRows.length+". Время московское."
+    if(!quick.hidden)$("#list-info").append(" При выборе проверим ",link("условия анкеты","#portrait"),".")
     list.replaceChildren(...rows.slice(0,limit).map(item=>poster(item,"afisha")))
     if(catalogStale){
       const notice=el("div","","empty")
@@ -481,6 +487,7 @@ if(document.body.dataset.service==="live"){
       }
       if(tab("vv-evenings")?.length)restoreSelection(await getCatalog())
       if(screen()!=="shortlist")return
+      if(!latest)return retry(area,Error(staleNotice+" Ваш выбор сохранён."),offer)
       area.replaceChildren(...latest.items.map(i=>poster(i,"shortlist")))
       $("#shortlist-description").textContent=latest.items.some(i=>i.preview)
         ?"Выберите один или два вечера в разные дни. Подбор основан на предварительных оценках."
@@ -560,12 +567,12 @@ if(document.body.dataset.service==="live"){
       }
       const matches=chosen.every(s=>s.from==="shortlist"&&latest?.items.some(i=>i.pid===s.item.pid&&i.dates.some(d=>d.id===s.date.id)))
       const run=matches?latest:await request("/api/recommendations/",{
-        catalog_pids:[...selection.keys()],depth:profile.depth
+        ...profile,catalog_pids:[...selection.keys()]
       })
       const ids=chosen.map(s=>s.date.id)
       if(!chosen.every(s=>run.items.some(i=>i.pid===s.item.pid&&i.dates.some(d=>d.id===s.date.id&&d.start===s.date.start)))){
         catalog=latest=null
-        throw Error("Доступность изменилась. Обновите список и выберите даты заново.")
+        throw Error("Показ недоступен или не подходит под условия анкеты. Проверьте даты и ответы.")
       }
       const data=await request("/api/program/",{run_id:run.run_id,chosen:ids,preview:true})
       if(screen()!==here||chosen.length!==selection.size||chosen.some(s=>selection.get(s.item.pid)!==s))return
@@ -592,6 +599,7 @@ if(document.body.dataset.service==="live"){
       const items=await getCatalog()
       if(screen()!=="curation")return
       restoreSelection(items)
+      if(catalogStale)throw Error(staleNotice+" Ваш выбор сохранён.")
       await preview(true)
     }catch(e){retry($("#curation-picks"),e,reopenProgram)}
   }

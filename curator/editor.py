@@ -169,6 +169,12 @@ def editor(request, pid):
     if error and blocks is not None:
         current = {b["kind"]: b for b in blocks}
     meta = current.get("article", {}).get("article")
+    versions = list(p.versions.all())
+    for version in versions:
+        article = next((b for b in version.blocks if b["kind"] == "article"), None)
+        if article:
+            fmt = FORMATS.get(article.get("article", {}).get("category"))
+            version.audience = fmt.label if fmt else "Авторская статья"
     generator = article_options(p)
     return render(
         request,
@@ -182,7 +188,7 @@ def editor(request, pid):
             generator=generator,
             article_token=article_token(pid, meta) if meta else "",
             article_category=meta["category"] if meta else "",
-            article_format=FORMATS.get(meta["category"]) if meta else None,
+            versions=versions,
             short_ai=bool(os.getenv("VV_AI_KEY") and os.getenv("VV_AI_MODEL")
                           and os.getenv("VV_AI_ENDPOINT", "").startswith("https://")),
             sources=find_sources(pid, request.GET.get("q", "")),

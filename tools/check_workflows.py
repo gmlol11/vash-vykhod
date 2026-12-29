@@ -26,6 +26,26 @@ class DeskCase(TestCase):
 
 
 class FeedCases(DeskCase):
+    def test_detached_show_does_not_break_catalog(self):
+        SourceLink.objects.filter(production=self.p).delete()
+        self.assertEqual(self.client.get("/api/afisha/").json()["items"], [])
+
+    @patch("curator.program.recommend")
+    def test_additions_match_original_show_time(self, recommend):
+        from types import SimpleNamespace
+        from curator.profile import normalize_profile
+        from curator.eligibility import make_snapshot
+        from curator.program import choices
+        snapshot = make_snapshot(timezone.now())
+        first = snapshot.shows[0]
+        later = {**first, "id": "B", "work": 2, "start": (self.show.start + timedelta(days=2)).isoformat()}
+        changed = {**later, "id": "C"}
+        new = {**later, "id": "D"}
+        run = SimpleNamespace(snapshot={"shows": [first, later, {**changed, "start": first["start"]}]}, rules=None)
+        snapshot.shows += [later, changed, new]
+        choices(SimpleNamespace(chosen=[first["id"]], run=run), normalize_profile({}), snapshot)
+        self.assertEqual(recommend.call_args.args[1].shows, [later])
+
     def test_expired_is_not_a_filter_error(self):
         Show.objects.update(checked=timezone.now() - timedelta(days=2))
         data = self.client.get("/api/afisha/").json()
@@ -121,6 +141,27 @@ class ArticleCases(DeskCase):
     def setUp(self):
         self.client.force_login(self.user)
 
+    def test_only_approved_template_version(self):
+        import hashlib
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from zipfile import ZipFile
+        from curator.articles import FORMATS, load_prompt
+        now = timezone.localdate()
+        year = now.year - (now.month < 9)
+        lines = ["Название спектакля: [УКАЗАТЬ]", "Театр: [УКАЗАТЬ]", f"Театральный сезон: {year}-{year+1}"]
+        xml = ("<doc>" + "".join(f"<p><t>{line}</t></p>" for line in lines) + "</doc>").encode()
+        with TemporaryDirectory() as root, patch.dict("os.environ", VV_PROMPT_DIR=root):
+            manifest = Path(root) / "versions.json"
+            manifest.write_text(json.dumps({"classic": hashlib.sha256(xml).hexdigest()}))
+            with ZipFile(Path(root) / "classic.docx", "w") as archive:
+                archive.writestr("word/document.xml", xml)
+            self.assertIn("Сад", load_prompt(self.p, FORMATS["classic"])[0])
+            manifest.write_text(json.dumps({"classic": "unapproved"}))
+            with self.assertRaises(ValueError):
+                load_prompt(self.p, FORMATS["classic"])
+
     def test_select_and_expand_templates(self):
         from curator.articles import FORMATS, render_prompt
         self.assertEqual(len(FORMATS), 12)
@@ -208,6 +249,10 @@ class ArticleCases(DeskCase):
                                      "src_article": source.pk})
         draft.refresh_from_db()
         publish(draft, self.user)
+        version = Publication.objects.get()
+        draft.blocks = []
+        draft.save()
+        self.assertContains(self.client.get(self.prep), f'value="{version.pk}" data-audience="Классика"')
         full = read_prep(self.show.pk,"full",[])
         self.assertEqual(full.blocks[0]["text"], text)
         self.assertNotIn("article", full.blocks[0])

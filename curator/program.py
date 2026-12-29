@@ -34,8 +34,10 @@ def conflict(a, b):
 
 def choices(program, profile, snapshot):
     selected = [s for s in snapshot.shows if s["id"] in program.chosen]
+    original = {s["id"]: s["start"] for s in program.run.snapshot["shows"]}
     snapshot.shows = [
-        s for s in snapshot.shows if not any(conflict(s, t) for t in selected)
+        s for s in snapshot.shows
+        if original.get(s["id"]) == s["start"] and not any(conflict(s, t) for t in selected)
     ]
     return recommend(replace(profile, catalog_pids=()), snapshot, program.run.rules)
 

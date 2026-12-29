@@ -41,6 +41,18 @@ async function main(){
     await desk.getByText("Добавить источник").click()
     await desk.fill('[name=intro]',"Проверьте, как меняется пространство сцены.")
     await desk.selectOption("[name=src_intro]",{index:1})
+    await desk.selectOption("[name=src_article]",{index:1})
+    await desk.locator('[name=article_meta]').evaluate(el=>{
+      el.value="signed-test"
+      el.dataset.category="classic"
+    })
+    await desk.fill('#article-text',"Статья")
+    await desk.fill('#article-text',"")
+    await desk.fill('#article-text',"Изменённая статья")
+    assert.equal(await desk.inputValue('[name=article_meta]'),"signed-test")
+    assert.ok(await desk.inputValue('[name=src_article]'))
+    assert.match(await desk.innerText('#article-count'),/Классика/)
+    await desk.fill('#article-text',"")
     await desk.click('[value=draft]')
     for(const k of ["facts","rights","spoilers"])await desk.check('input[type=checkbox][name='+k+']')
     await desk.getByText("Опубликовать выбранную версию").click()

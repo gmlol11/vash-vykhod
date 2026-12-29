@@ -113,6 +113,10 @@ def load_prompt(p, fmt):
             raw = source.read(2_000_001)
     if len(raw) > 2_000_000:
         raise ValueError("Слишком большой документ")
+    digest = hashlib.sha256(raw).hexdigest()
+    versions = json.loads((Path(root) / "versions.json").read_text(encoding="utf-8"))
+    if not isinstance(versions, dict) or versions.get(fmt.file) != digest:
+        raise ValueError("Неизвестная версия шаблона")
     paragraphs = ["".join(n.text or "" for n in row.findall(".//{*}t"))
                   for row in fromstring(raw).findall(".//{*}p")]
     original = "\n".join(paragraphs)
@@ -121,7 +125,7 @@ def load_prompt(p, fmt):
     if f"Театральный сезон: {year}-{year+1}" not in paragraphs:
         raise ValueError("Другой сезон")
     text = render_prompt(original, fmt, p.published["title"], p.theatre.name)
-    return text, hashlib.sha256(raw).hexdigest()[:12]
+    return text, digest[:12]
 
 
 def extract_article(response):

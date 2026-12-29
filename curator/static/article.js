@@ -34,7 +34,6 @@
   }
   function measure(){
     const warn=count(byId("article-count"),article.value,meta.dataset.category)
-    byId("article-warning").hidden=!article.value.trim()
     article.toggleAttribute("data-wrong-length",warn)
   }
   function linkTo(url,title,label){
@@ -127,14 +126,7 @@
     article.focus()
     article.scrollIntoView({block:"center"})
   }
-  article.addEventListener("input",()=>{
-    if(!article.value.trim()){
-      meta.value=meta.dataset.category=""
-      byId("saved-sources").replaceChildren()
-      form.elements.src_article.value=""
-    }
-    measure()
-  })
+  article.addEventListener("input",measure)
   window.addEventListener("beforeunload",e=>{
     if(pending||suggestion){e.preventDefault();e.returnValue=""}
   })

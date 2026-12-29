@@ -1,12 +1,20 @@
 const form=document.querySelector('#draft'), preview=document.querySelector('#preview')
 function draw(){
   preview.replaceChildren()
+  const category=form.elements.article_meta.dataset.category
+  const option=Array.from(document.querySelector("#article-category").options).find(o=>category&&o.value===category)
+  const audience=form.elements.article.value.trim()?(option?.textContent||"Авторская статья"):""
+  const version=document.querySelector('#publish-prep select[name=version]')?.selectedOptions[0]
+  const chosen=version?.value?version.dataset.audience:audience
+  document.querySelector('#article-audience').textContent=chosen?"«"+chosen+"».":""
+  document.querySelector('#article-warning').hidden=!chosen
   for (const block of form.querySelectorAll('textarea')){
     if(!block.value.trim()) continue
     if(['acting','music','space'].includes(block.name)&&block.name!==document.querySelector('#interest').value)continue
     if(document.querySelector('#depth').value==='short'&&!['intro','watch'].includes(block.name))continue
     const title=document.createElement('h3'), text=document.createElement('p')
     title.textContent=block.dataset.label
+    if(block.name==="article")title.textContent+=" · "+audience
     text.textContent=block.value
     preview.append(title,text)
   }

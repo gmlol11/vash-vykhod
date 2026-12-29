@@ -46,6 +46,7 @@ def make_snapshot(now, ids=None):
                 if not a.published and a.reason and a.criterion_id not in ("star", "mask"):
                     codes.add(a.criterion_id)
                     evidence[a.criterion_id] = {"reason": a.reason, "preview": True}
+        linked = bool(getattr(getattr(p, "link", None), "confirmed", False))
         shows.append(
             dict(
                 id=str(s.pk),
@@ -54,8 +55,8 @@ def make_snapshot(now, ids=None):
                 title=pub.get("title", ""),
                 theatre=p.theatre.name,
                 published=bool(pub) and not p.archived,
-                linked=bool(getattr(getattr(p, "link", None), "confirmed", False)),
-                active=s.active and p.link.confirmed,
+                linked=linked,
+                active=s.active and linked,
                 stale=not 0
                 <= (now - s.checked).total_seconds()
                 <= settings.FEED_TTL * 3600,
