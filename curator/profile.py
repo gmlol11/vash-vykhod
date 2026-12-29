@@ -1,5 +1,6 @@
 import json
 import os
+from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import date
 
@@ -59,7 +60,7 @@ def normalize_profile(payload):
     if budget and unit not in ("ticket", "party"):
         raise ValueError("Уточните бюджет на билет или на всю компанию")
     company = next(
-        iter(choices("company", ["mother_daughter", "friends", "parents", "couple"])),
+        iter(choices("company", ["mother_daughter", "friends", "parents", "couple", "family"])),
         None,
     )
     signals = choices(
@@ -110,13 +111,17 @@ def viewer(request):
 
 
 def works(request):
-    return JsonResponse(
-        {
-            "items": list(
-                Work.objects.filter(production__archived=False, production__published__has_key="title")
-                .distinct()
-                .order_by("title")
-                .values("id", "title")
-            )
-        }
+    rows = Work.objects.filter(
+        production__archived=False, production__published__has_key="title"
+    ).order_by("title", "production__theatre__name").values_list(
+        "id", "title", "author", "production__theatre__name"
     )
+    items = {}
+    for pk, title, author, theatre in rows:
+        item = items.setdefault(pk, dict(id=pk, title=title, context=[author] if author else []))
+        if theatre not in item["context"]:
+            item["context"].append(theatre)
+    counts = Counter(item["title"] for item in items.values())
+    for item in items.values():
+        item["context"] = " · ".join(item["context"]) if counts[item["title"]] > 1 else ""
+    return JsonResponse({"items": list(items.values())})

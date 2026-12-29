@@ -55,3 +55,18 @@ class FeedCases(DeskCase):
         self.client.get("/api/afisha/")
         self.client.get("/api/afisha/")
         thread.return_value.start.assert_called_once()
+
+
+class WorksCases(DeskCase):
+    def test_only_public_theatres_disambiguate_titles(self):
+        Production.objects.create(
+            pk="another", title="Сад", work=Work.objects.create(title="Сад"),
+            theatre=Theatre.objects.create(name="Театр"), published={"title": "Сад"},
+        )
+        Production.objects.create(
+            pk="private", title="Сад", work=self.p.work,
+            theatre=Theatre.objects.create(name="Скрытый"),
+        )
+        works = self.client.get("/api/works/").json()["items"]
+        self.assertCountEqual([w["context"] for w in works], ["Сцена", "Театр"])
+        self.assertEqual(len({w["id"] for w in works}), 2)

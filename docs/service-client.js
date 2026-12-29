@@ -89,7 +89,8 @@ if(document.body.dataset.service==="live"){
     image.onerror=()=>{image.onerror=null;image.src="/static/curtain.webp"}
   }
   const key="vv-desk-profile"
-  if(recall("vv-profile-ready"))$("#nav-profile").href="#shortlist"
+  const quick=$("#profile-results"), morePlans=$("#more-plans")
+  quick.hidden=!recall("vv-profile-ready")
   const form=$("#profile-form"), fields=all("fieldset")
   const steps=["Трактовка","Впечатления","Уже видели","Жанры","Планы"]
   const genres=all("select[name^=genre-]")
@@ -97,7 +98,7 @@ if(document.body.dataset.service==="live"){
     for(const [k,v] of Object.entries({"":"Неважно",high:"Хочу посмотреть"}))
       select.add(new Option(v,k))
   }
-  let profile=loadProfile(recall(key)), step=0, targetStep=0
+  let profile=loadProfile(recall(key)), step=0, targetStep=null
   let worksLoaded=false, worksBusy=false
   const screen=()=>location.hash.slice(1)||"welcome"
   function restore(){
@@ -124,7 +125,10 @@ if(document.body.dataset.service==="live"){
       p.start?"с "+p.start.split("-").reverse().join("."):"",
       p.end?"по "+p.end.split("-").reverse().join("."):"",
       p.budget_rub?"до "+p.budget_rub+" ₽ "+(p.budget_unit==="ticket"?"за билет":"на всех"):"",
-      p.age!==""&&p.age!=null?"возраст "+p.age+"+":"",p.minutes?"до "+p.minutes+" мин":""]
+      p.age!==""&&p.age!=null?"возраст "+p.age+"+":"",p.minutes?"до "+p.minutes+" мин":"",
+      p.interests?.length?form.elements.interests.selectedOptions[0]?.textContent:"",
+      p.signals?.length?form.elements.signals.selectedOptions[0]?.textContent:"",
+      ...selected("depth")]
     return [
       p.register==="classic"?"Ближе к классике":p.register==="modern"?"Новая трактовка":"Любая трактовка",
       selected("motives").join(", ")||"Любые впечатления",
@@ -167,7 +171,9 @@ if(document.body.dataset.service==="live"){
         input.name="seen_work_ids"
         input.value=w.id
         input.checked=checked.has(input.value)
-        label.append(input,w.title)
+        const title=el("span",w.title)
+        if(w.context)title.append(el("small",w.context))
+        label.append(input,title)
         box.append(label)
       }
       worksLoaded=true
@@ -175,15 +181,19 @@ if(document.body.dataset.service==="live"){
     }catch(error){retry(box,error,loadWorks)}
     finally{worksBusy=false}
   }
-  function go(n){
+  function go(n,record=true){
+    if(!Number.isInteger(n)||!fields[n])n=0
+    if(record&&step!==n)history.pushState({step:n,previous:step},"","#profile")
+    else history.replaceState({...history.state,step:n},"","#profile")
     step=n
+    keep("vv-step",step)
     fields.forEach((f,i)=>f.hidden=i!==step)
     if(n===2)loadWorks()
     $("#profile-progress").textContent="Вопрос "+(step+1)+" из "+fields.length
     $("#profile-meter").value=step+1
     $("#profile-back").disabled=!step
     $("#profile-next").textContent=step===4?"Собрать профиль":"Дальше"
-    $("#profile-form [role=alert]").textContent=""
+    $("#profile-error").textContent=""
     updateSteps()
     const title=fields[n].querySelector("legend")
     title.tabIndex=-1
@@ -196,36 +206,67 @@ if(document.body.dataset.service==="live"){
     $("#steps").append(b)
   })
   restore()
+  morePlans.open=!!(profile.company==="family"||profile.minutes||profile.age||
+    profile.interests?.length||profile.signals?.length||profile.depth==="brief")
+  window.addEventListener("popstate",e=>{
+    if(screen()==="profile"&&!$("#profile").hidden&&Number.isInteger(e.state?.step))go(e.state.step,false)
+  })
   $("#seen-search").oninput=filterWorks
   $("#seen-reset").onclick=()=>{
     for(const input of all("#profile-seen input"))input.checked=false
     form.onchange()
   }
-  form.onchange=()=>{
+  form.onchange=e=>{
     if(worksLoaded&&step===2)filterWorks()
+    if(e?.target===form.elements.company&&e.target.value==="family")morePlans.open=true
     updateSteps()
     remember(key,collect())
   }
-  $("#profile-back").onclick=()=>go(Math.max(0,step-1))
+  const rangeError=$("#range-error")
+  form.oninput=e=>{
+    if(["start","end"].includes(e.target.name)){
+      rangeError.hidden=true
+      rangeError.textContent=""
+      form.elements.end.removeAttribute("aria-invalid")
+    }
+    if(e.target.name)remember(key,collect())
+  }
+  $("#profile-back").onclick=()=>history.state?.previous===step-1?history.back():go(Math.max(0,step-1))
+  $("#portrait-edit").onclick=()=>{targetStep=0}
   $("#shortlist-settings").onclick=()=>{targetStep=4}
   $("#skip-profile").onclick=()=>location.hash="afisha"
   form.onsubmit=async e=>{
     e.preventDefault()
-    if(step<4){go(step+1);return}
+    if(step<4&&e.submitter!==quick){go(step+1);return}
+    const invalid=form.querySelector("input:invalid, select:invalid")
+    if(invalid){
+      go(fields.indexOf(invalid.closest("fieldset")))
+      if(invalid.closest("details"))morePlans.open=true
+    }
     if(!form.reportValidity())return
+    const {start,end}=form.elements
+    if(start.value&&end.value&&start.value>end.value){
+      if(step!==4)go(4)
+      rangeError.textContent="Выберите дату окончания не раньше "+start.value.split("-").reverse().join(".")+"."
+      rangeError.hidden=false
+      end.setAttribute("aria-invalid","true")
+      end.focus()
+      return
+    }
     const submit=$("#profile-next")
-    submit.disabled=true
+    submit.disabled=quick.disabled=true
     try{
       const next=collect()
       await request("/api/profile/",next)
       profile=loadProfile(next)
       remember(key,profile)
       remember("vv-profile-ready",true)
-      $("#nav-profile").href="#shortlist"
+      keep("vv-step",0)
+      quick.hidden=false
       latest=null
-      location.hash="portrait"
-    }catch(error){$("#profile-form [role=alert]").textContent=error.message}
-    finally{submit.disabled=false}
+      location.hash=e.submitter===quick?"shortlist":"portrait"
+    }catch(error){$("#profile-error").textContent=error.message}
+    finally{submit.disabled=quick.disabled=false}
   }
   function portrait(){
     const values=summary(profile)
@@ -610,7 +651,7 @@ if(document.body.dataset.service==="live"){
     }
     const heading=$("#"+id+" h1")
     document.title=id==="welcome"?"Ваш выход · Афиша":heading.textContent+" | Ваш выход"
-    if(id==="profile"){go(targetStep);targetStep=0}
+    if(id==="profile"){go(targetStep??history.state?.step??tab("vv-step")??0,false);targetStep=null}
     else{
       heading.tabIndex=-1
       heading.focus({preventScroll:true})

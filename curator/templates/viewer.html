@@ -40,6 +40,7 @@
       <aside>
         <div class="row"><label id="profile-progress" for="profile-meter">Вопрос 1 из 5</label><progress id="profile-meter" max="5" value="1"></progress></div>
         <div id="steps" aria-label="Вопросы анкеты"></div>
+        <button id="profile-results" type="submit" form="profile-form" class="text" hidden>К рекомендациям</button>
         <button type="button" class="text" id="skip-profile">Пропустить и открыть афишу</button>
       </aside>
       <form id="profile-form" novalidate>
@@ -65,7 +66,7 @@
         </fieldset>
         <fieldset data-profile-step="2" hidden>
           <legend>Что вы уже видели?</legend>
-          <p>Отметьте знакомые произведения, чтобы исключить их из подбора.</p>
+          <p>Отметьте знакомые произведения. Мы исключим их из подборки.</p>
           <label>Поиск по названию<input type="search" id="seen-search" placeholder="Например, Чайка" autocomplete="off"></label>
           <div class="row note"><span role="status" id="seen-count"></span><button class="text" type="button" id="seen-reset">Снять отметки</button></div>
           <div id="profile-seen" class="options"></div>
@@ -88,11 +89,16 @@
           <legend>Как спланировать вечер?</legend>
           <p>Заполните только важные для вас условия. Время московское.</p>
           <div class="form-grid">
-            <label>С кем идёте<select name="company"><option value="">Неважно</option><option value="friends">С друзьями</option><option value="couple">Вдвоём</option><option value="mother_daughter">Мама и дочь</option><option value="parents">С родителями</option></select></label>
+            <label>С кем идёте<select name="company"><option value="">Неважно</option><option value="family">С ребёнком</option><option value="friends">С друзьями</option><option value="couple">Вдвоём</option><option value="mother_daughter">Мама и дочь</option><option value="parents">С родителями</option></select></label>
             <label>Сколько зрителей<input type="number" name="seats" min="1" max="50" value="1"></label>
-            <label>С даты<input name="start" type="date"></label><label>По дату включительно<input name="end" type="date"></label>
+            <label>С даты<input name="start" type="date"></label><label>По дату включительно<input name="end" type="date" aria-describedby="range-error"></label>
+            <p id="range-error" role="alert" hidden></p>
             <label>Бюджет, ₽<input type="number" min="1" max="10000000" name="budget_rub" placeholder="Любой"></label>
             <label>Расчёт бюджета<select name="budget_unit"><option value="party">На всех</option><option value="ticket">На один билет</option></select></label>
+          </div>
+          <details id="more-plans">
+            <summary>Возраст, предпочтения и подготовка</summary>
+            <div class="form-grid">
             <label>Возраст младшего<input name="age" type="number" min="0" max="99" placeholder="Любой"></label>
             <label>Длительность до, мин<input name="minutes" type="number" min="1" max="1440" placeholder="Любая длительность"></label>
             <label>Что особенно интересно<select name="interests"><option value="">Всё</option><option value="music">Музыка</option><option value="acting">Актёры</option><option value="space">Сценография</option></select></label>
@@ -100,8 +106,9 @@
           </div>
           <h3>Подготовка перед спектаклем</h3>
           <div class="options inline"><label><input type="radio" name="depth" value="brief">Одна деталь</label><label><input type="radio" name="depth" value="full" checked>Подробный рассказ</label></div>
+          </details>
         </fieldset>
-        <p role="alert"></p>
+        <p id="profile-error" role="alert"></p>
         <div class="actions"><button type="button" class="quiet" id="profile-back">Назад</button><button type="submit" class="primary" id="profile-next">Дальше</button></div>
       </form>
     </div>
@@ -111,7 +118,7 @@
       <h1 id="portrait-title">Ваш зрительский профиль</h1>
       <p id="portrait-description">Любую часть анкеты можно изменить.</p>
       <div id="answers"></div>
-      <div class="actions"><a id="portrait-open" class="primary" href="#shortlist">Собрать программу</a><a id="portrait-edit" href="#profile">Изменить ответы</a></div>
+      <div class="actions"><a id="portrait-open" class="primary" href="#shortlist">К рекомендациям</a><a id="portrait-edit" href="#profile">Изменить ответы</a></div>
     </div>
   </section>
   <section id="afisha" hidden>
