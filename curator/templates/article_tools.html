@@ -8,7 +8,7 @@
     <div class="row" id="variant-buttons"><strong>Сохранённые статьи</strong>
       {% for code,v in variants.items %}<button class="light" type="button" aria-pressed="false" data-variant="{{ code }}">{{ v.label }}{% if v.candidate %} · сверить категорию{% endif %}</button>{% endfor %}
     </div>
-    <small>Просмотр бесплатный. Сохранение черновика обновляет только выбранную версию. Зрителям доступна последняя публикация.</small>
+    <small>Просмотр бесплатный. Сохранение черновика обновляет только выбранную версию. Подготовку для зрителя публикуйте отдельно в каждой категории.</small>
   </div>
   {{ variants|json_script:"saved-variants" }}
   <dialog id="variant-dialog" aria-labelledby="variant-heading">
@@ -55,7 +55,7 @@
   <details id="article-charges"><summary>История расходов · {{ spent|floatformat:2 }} ₽ за спектакль</summary>
     {% for c in charges %}
     <div class="charge">
-      <div><strong>{{ c.label }}</strong> · {% if c.usage.edits %}Редактура{% elif c.batch %}Массовая генерация{% else %}Запрос куратора{% endif %}
+      <div><strong>{{ c.label }}</strong> · {% if c.usage.guides %}Подсказки зрителю{% elif c.usage.edits %}Редактура{% elif c.batch %}Массовая генерация{% else %}Запрос куратора{% endif %}
         <small>{{ c.started|date:"d.m.Y H:i" }} · {{ c.status_label }} · {{ c.model }}</small></div>
       <div>{% if c.usage %}Веб-поиск · {{ c.usage.searches }}<small>Токены · ввод {{ c.usage.input }} · вывод {{ c.usage.output }}</small>{% endif %}</div>
       <div>{% if c.reserve %}Резерв {{ c.reserve|floatformat:2 }} ₽{% else %}{{ c.rub|floatformat:2 }} ₽<small>{{ c.cost_usd|floatformat:6 }} USD</small>{% endif %}</div>
@@ -70,18 +70,38 @@
   {% if generator.blocked %}<p class="notice">{{ generator.blocked }}</p>{% endif %}
   <p id="generation-status" role="status" hidden></p>
   <section id="article-result" hidden>
+    <h3 id="result-heading" tabindex="-1">Предложение</h3>
+    {% if p.published.stage_preview %}
+    <section id="guide" hidden aria-labelledby="guide-title">
+      <div class="row"><h3 id="guide-title">Подготовка зрителя</h3><span class="pill" id="guide-state"></span>
+        <a id="guide-view" href="/visit/play/{{ p.pk }}/" target="_blank" rel="noopener" hidden>Как видит зритель ↗</a>
+      </div>
+      <p>Подсказки открываются до полной статьи. При генерации отправляем в OpenAI сохранённую статью и категорию. Факты и имена сверьте по <a href="#result-sources">источникам</a>.</p>
+      <div class="guide-grid">
+        {% for key, label in guide_fields.items %}
+        <label>{{ label }}<textarea rows="4" maxlength="420" data-tip="{{ key }}" required></textarea></label>
+        {% endfor %}
+      </div>
+      <div class="row">
+        <button type="button" class="light" data-guide="create">Создать подсказки</button>
+        <button type="button" data-guide="save">Сохранить подсказки</button>
+        {% if publisher %}<button type="button" data-guide="publish">Опубликовать для категории</button>{% endif %}
+      </div>
+      <p id="guide-message" role="status"></p>
+    </section>
+    {% endif %}
     <div class="article-content">
       <div>
-        <h3 id="result-heading" tabindex="-1">Предложение</h3>
+        <h3>Текст статьи</h3>
         <div id="result-text"></div>
       </div>
       <aside class="stack">
         <strong id="result-count"></strong>
         <span id="result-cost"></span>
-        <p>Сверьте имена, даты и состав с материалами театра. В общий черновик можно вставить одну статью.</p>
+        <p>Сверьте имена, даты и состав с материалами театра. Общий черновик используется отдельно от версий по категориям.</p>
         <div class="result-actions">
           <button type="button" id="edit-variant">Редактировать статью</button>
-          <button type="button" class="light" id="use-article">Вставить в черновик</button>
+          <button type="button" class="light" id="use-article">Вставить в общий черновик</button>
           <button type="button" class="light" id="dismiss-article">Отклонить</button>
         </div>
         <div id="result-sources" class="stack"></div>

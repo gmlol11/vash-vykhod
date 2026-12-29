@@ -16,23 +16,23 @@
       <a class="back" href="/#program">Моя программа</a>
     </header>
     {% if card.title %}
-    <main data-visit="{{ show.pk }}"{% if card.stage_preview %} data-preview="{{ card.genre|default:'general' }}"{% endif %}>
+    <main data-visit="{{ show.pk }}" data-play="{{ production.pk }}"{% if card.stage_preview %} data-preview="{{ card.genre|default:'general' }}"{% endif %}>
       <div class="playbill">
         <div>
-          <p>{{ show.production.theatre.name }}</p>
+          <p>{{ production.theatre.name }}</p>
           <h1>{{ card.title }}</h1>
           {% if card.fact %}<p>{{ card.fact }}</p>{% endif %}
         </div>
         <aside aria-label="Сведения о показе">
-          <time datetime="{{ show.start|date:'c' }}">{{ show.start|date:"j E Y" }} в {{ show.start|time:"H:i" }}</time>
+          {% if show %}<time datetime="{{ show.start|date:'c' }}">{{ show.start|date:"j E Y" }} в {{ show.start|time:"H:i" }}</time>{% endif %}
           <dl>
             {% if card.stage %}<div><dt>Сцена</dt><dd>{{ card.stage }}</dd></div>{% endif %}
             {% if card.minutes %}<div><dt>Длительность</dt><dd>{{ card.minutes }} мин</dd></div>{% endif %}
-            {% if card.age != None and show.production.age_check != "Расхождение" %}
+            {% if card.age != None and production.age_check != "Расхождение" %}
               <div><dt>Возраст</dt><dd>{{ card.age }}+</dd></div>
             {% endif %}
           </dl>
-          {% if not show.active %}<p>Показа нет в актуальной афише. Уточните дату у театра.</p>{% endif %}
+          {% if show and not show.active %}<p>Показа нет в актуальной афише. Уточните дату у театра.</p>{% endif %}
         </aside>
       </div>
       <section aria-labelledby="before-visit">
@@ -40,7 +40,7 @@
           <h2 id="before-visit">Перед визитом</h2>
           <label>Объём чтения
             <select id="depth">
-              <option value="full">Подробнее</option>
+              <option value="full">Подсказки и статья</option>
               <option value="short">Коротко</option>
             </select>
           </label>

@@ -106,7 +106,7 @@ const extras=[fixture('3',[20,21]),fixture('4',[20,23])]
   await p.click('#profile-next')
   await p.waitForURL('**/#portrait')
   const result=await p.innerText('#answers')
-  for(const name of ["Удивление","Актёры","Подробный рассказ","С ребёнком"])assert.ok(result.includes(name))
+  for(const name of ["Удивление","Актёры","Подсказки и статья","С ребёнком"])assert.ok(result.includes(name))
   assert.equal(await p.getAttribute('#nav-profile','href'),'#profile')
   await p.getByRole('button',{name:/Планы/}).click()
   await p.locator('[data-profile-step="4"]:visible').waitFor()

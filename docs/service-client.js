@@ -362,7 +362,7 @@ if(document.body.dataset.service==="live"){
       return article
     }
     const label=el("label","Дата и цена"), select=el("select")
-    const reason=el("p","","reason"), fact=el("p","","fact")
+    const reason=el("p","","reason"), fact=el("p","","fact"), focus=el("small","","prep-angle")
     const current=selection.get(item.pid)
     for(const d of item.dates){
       select.add(new Option([dateLabel(d.start),price(d)].filter(Boolean).join(" · "),d.id))
@@ -374,9 +374,10 @@ if(document.body.dataset.service==="live"){
         reason.textContent=date().reason.slice(0,1).toUpperCase()+date().reason.slice(1)
         fact.textContent=date().fact||""
         fact.hidden=!fact.textContent
+        focus.textContent=prepAngle(date())
       }
       select.onchange()
-      details.append(reason,fact)
+      details.append(reason,focus,fact)
     }
     select.addEventListener("change",()=>{mark(article);pickError.textContent=""})
     label.append(select)
@@ -500,10 +501,14 @@ if(document.body.dataset.service==="live"){
       updateBar()
     }catch(error){retry(area,error,offer)}
   }
+  function prepAngle(d){
+    return d.category_label?"Подготовка · "+d.category_label:""
+  }
   function summaryCard(item,d){
     const row=el("article","","summary live-card")
     const words=el("div")
     words.append(el("small",item.theatre),el("h3",item.title),el("p",[dateLabel(d.start),price(d)].filter(Boolean).join(" · ")))
+    if(d.category_label)words.append(el("small",prepAngle(d),"prep-angle"))
     row.append(photo(item),words)
     return row
   }
@@ -516,7 +521,7 @@ if(document.body.dataset.service==="live"){
       const row=el("div","","extra live-card")
       const label=el("label"), box=el("input"), text=el("span"), dates=el("select")
       box.type="checkbox"
-      text.append(el("strong",item.title),el("small",item.theatre))
+      text.append(el("strong",item.title),el("small",item.theatre),el("small","","prep-angle"))
       label.append(box,text)
       dates.setAttribute("aria-label","Дата и цена · "+item.title)
       for(const d of item.dates)dates.add(new Option([dateLabel(d.start),price(d)].filter(Boolean).join(" · "),d.id))
@@ -539,6 +544,7 @@ if(document.body.dataset.service==="live"){
         dates.disabled=free===-1
         box.disabled=dates.disabled||(!box.checked&&selected.length>=2)
         box.value=dates.value
+        row.querySelector(".prep-angle").textContent=prepAngle(options[dates.selectedIndex])
         row.querySelector(".conflict").textContent=dates.disabled?"Дни заняты. Измените дату другого спектакля.":""
       }
       keep("vv-additions",selected.map(r=>({id:r.box.value,start:r.options[r.dates.selectedIndex].start})))
@@ -580,7 +586,10 @@ if(document.body.dataset.service==="live"){
       keep("vv-source",source)
       $("#change-selection").href="#"+source
       $("#replace-warning").hidden=$("#nav-count").hidden
-      $("#curation-picks").replaceChildren(...chosen.map(s=>summaryCard(s.item,s.date)))
+      $("#curation-picks").replaceChildren(...chosen.map(s=>{
+        const item=run.items.find(i=>i.pid===s.item.pid)
+        return summaryCard(item,item.dates.find(d=>d.id===s.date.id))
+      }))
       renderExtras(data.items)
       if(reopening)route()
       else location.hash="curation"
@@ -631,6 +640,7 @@ if(document.body.dataset.service==="live"){
       area.replaceChildren(...data.shows.map(s=>{
         const row=summaryCard(s,s), actions=el("div","","actions")
         const params=new URLSearchParams({depth:s.depth})
+        if(s.category)params.set("category",s.category)
         for(const interest of s.interests)params.append("interest",interest)
         if(data.unavailable.includes(s.id)){
           actions.append(el("small","Показ недоступен."),link("Выбрать замену","#afisha"))

@@ -59,7 +59,7 @@ def reserve(production, code, batch, *, editing=False):
         return None, revision
     if Generation.objects.filter(production=production, category=code, hold_usd__gt=0).exists():
         raise BudgetStop("Запрос уже выполняется или требует сверки расходов.")
-    # Edits have at most 8,000 characters, 4,800 output tokens and no tools.
+    # Edits and guides have at most 8,000 characters, 4,800 output tokens and no tools.
     hold = Decimal("0.01") if editing else HOLD
     if budget()["remaining"] < hold * RUB:
         raise BudgetStop("Недостаточно свободного лимита для безопасного запуска.")
@@ -67,7 +67,7 @@ def reserve(production, code, batch, *, editing=False):
                                      batch=batch, hold_usd=hold), revision
 
 
-def finish(entry, state, response=None, *, editing=False, length=0):
+def finish(entry, state, response=None, *, editing=False, length=0, guide=False):
     entry.finished = timezone.now()
     entry.state = state
     if response is not None:
@@ -75,6 +75,8 @@ def finish(entry, state, response=None, *, editing=False, length=0):
             if response.get("model", MODEL).split("-20")[0] != MODEL:
                 raise ValueError("Модель не совпала")
             entry.cost_usd, entry.usage = charge(response)
+            if guide:
+                entry.usage.update(guides=1)
             if editing:
                 entry.usage.update(edits=1, length=length)
             entry.response_id = str(response.get("id", ""))[:128]

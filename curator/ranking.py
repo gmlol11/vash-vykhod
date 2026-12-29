@@ -123,6 +123,16 @@ def afisha(request):
     ))})
 
 
+def matched_category(profile, why):
+    # Company, then an explicit preference, then a motive. Only scored reasons count.
+    matched = [code for code in (profile.company, *profile.signals, *why) if code in why and code in CODES]
+    return next((code for code in matched if code != "mask"), matched[0] if matched else "")
+
+
+def category_fields(code):
+    return {"category": code, "category_label": CODES[code]} if code in CODES else {}
+
+
 def recommend(profile, snapshot, rules):
     result = eligible(profile, snapshot)
     items = {}
@@ -147,6 +157,7 @@ def recommend(profile, snapshot, rules):
             "evidence": {k: s["evidence"][k] for k in why if k in s["evidence"]},
         }
         date = {k: s[k] for k in ("id", "start", "low", "minutes", "url")}
+        date.update(category_fields(matched_category(profile, why)))
         date["reason"] = ", ".join(reasons) or "подходит по условиям выхода"
         date["fact"] = s["fact"] or next(
             (s["evidence"][k].get("reason", "") for k in why if k in s["evidence"]), ""

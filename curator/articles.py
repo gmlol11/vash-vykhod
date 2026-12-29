@@ -308,6 +308,11 @@ def call_openai(prompt, fmt, *, editing=False, compact=None):
                            "required": list(compact), "additionalProperties": False}}}
         for field in ("tools", "include", "tool_choice", "max_tool_calls"):
             del payload[field]
+    return send_response(payload)
+
+
+@sensitive_variables()
+def send_response(payload):
     conn = HTTPSConnection("api.openai.com", timeout=95)
     try:
         conn.request("POST", "/v1/responses", json.dumps(payload, ensure_ascii=False).encode(), {
@@ -442,7 +447,7 @@ def polish_one(p, code):
     block["text"] = text
     with transaction.atomic():
         changed = variants.filter(pk=item.pk, revision=item.revision).update(
-            block=block, revision=info["revision"], updated=timezone.now())
+            block=block, guide={}, revision=info["revision"], updated=timezone.now())
         if entry:
             finish(entry, "done" if changed else "superseded", response, editing=True, length=len(text))
     return bool(changed)

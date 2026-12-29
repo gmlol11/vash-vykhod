@@ -276,3 +276,6 @@ article img{aspect-ratio:14/9}
   .step{padding:0 3px}
   .hero h1{font-size:39px}
 }
+
+.prep-angle:not(:empty){display:block;color:var(--wine);font-weight:600;line-height:1.45;margin:6px 0}
+.prep-angle:empty{display:none}

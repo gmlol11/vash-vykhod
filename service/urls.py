@@ -31,19 +31,22 @@ from curator.matrix import matrix
 
 urlpatterns += [path("desk/matrix/", matrix)]
 
-from curator.editor import editor, save_article
+from curator.editor import editor, guide, save_article
 from curator.articles import generate
 from curator.library import library
 
 urlpatterns += [path("desk/articles/", library), path("desk/prep/<str:pid>/", editor)]
 urlpatterns += [path("desk/prep/<str:pid>/generate/", generate),
+                path("desk/prep/<str:pid>/guide/", guide),
                 path("desk/prep/<str:pid>/save-article/", save_article)]
-from curator.publication import prep_api, public_page, release_view
+from curator.publication import play_preparation, prep_api, public_page, release_view
 
 urlpatterns += [
     path("desk/prep/<str:pid>/publish/", release_view),
     path("api/shows/<int:show_id>/prep/", prep_api),
     path("visit/<int:show_id>/", public_page),
+    path("api/plays/<str:pid>/prep/", play_preparation, {"api": True}),
+    path("visit/play/<str:pid>/", play_preparation),
 ]
 from curator.profile import profile_api, viewer, works
 

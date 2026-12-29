@@ -13,7 +13,7 @@ from .card import Conflict
 from .eligibility import eligible, make_snapshot
 from .models import Event, Program, Run, Show
 from .profile import Profile
-from .ranking import owner, recommend
+from .ranking import category_fields, matched_category, owner, points, recommend
 
 
 def track_event(run_id, kind, show_id):
@@ -46,8 +46,20 @@ def suggest_additions(program, profile):
     return choices(program, profile, make_snapshot(timezone.now()))
 
 
-def offered(items):
-    return {d["id"] for item in items for d in item["dates"]}
+def categories(items):
+    return {d["id"]: d.get("category", "") for item in items for d in item["dates"]}
+
+
+def program_category(program, key):
+    if key in program.categories:
+        return program.categories[key]
+    # Programs saved before category publication keep their original recommendation reasons.
+    profile = Profile(**program.run.profile)
+    why = program.run.result.get("details", {}).get(key, {}).get("why")
+    if why is None:
+        show = next((s for s in program.run.snapshot["shows"] if s["id"] == key), None)
+        why = points(profile, show, program.run.rules.weights)[1] if show else []
+    return matched_category(profile, why)
 
 
 @transaction.atomic
@@ -65,7 +77,8 @@ def save_program(owner, run_id, chosen, additions, preview=False):
     run = get_object_or_404(
         Run.objects.select_for_update(), pk=run_id, owner=owner, preview=False
     )
-    if not set(chosen) <= offered(run.result["public_items"]):
+    initial = categories(run.result["public_items"])
+    if not set(chosen) <= initial.keys():
         raise Conflict
     list(Show.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
     profile = Profile(**run.profile)
@@ -82,12 +95,17 @@ def save_program(owner, run_id, chosen, additions, preview=False):
             raise Conflict
     program = Program(owner=owner, chosen=chosen, additions=additions, run=run)
     options = choices(program, profile, snapshot).public_items
+    extras = categories(options)
     if preview:
+        run.result["addition_categories"] = extras
+        run.save(update_fields=["result"])
         return options
-    if not set(additions) <= offered(options):
+    if not set(additions) <= extras.keys():
         raise Conflict
+    extras.update(run.result.get("addition_categories", {}))
+    selected = {k: initial[k] for k in chosen} | {k: extras[k] for k in additions}
     program, _ = Program.objects.update_or_create(
-        owner=owner, defaults={"run": run, "chosen": chosen, "additions": additions}
+        owner=owner, defaults={"run": run, "chosen": chosen, "additions": additions, "categories": selected}
     )
     for key in ids:
         track_event(run.pk, "chosen" if key in chosen else "addition", key)
@@ -123,6 +141,7 @@ def public_program(program):
                 "minutes": s.get("minutes"),
                 "start": s["start"],
                 "url": current[key]["url"] if available else "",
+                **category_fields(program_category(program, key)),
                 "depth": profile.depth,
                 "interests": profile.interests,
             }

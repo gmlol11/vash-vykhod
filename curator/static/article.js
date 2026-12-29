@@ -9,6 +9,67 @@
   const saved=JSON.parse(byId("saved-variants")?.textContent||"{}")
   const variants=byId("variant-buttons")
   let pending=false, suggestion=null
+  const guide=byId("guide"), message=byId("guide-message")
+  const tips=Array.from(guide?.querySelectorAll("[data-tip]")||[])
+  const dirty=()=>!!guide&&!guide.hidden&&!!suggestion?.saved&&tips.some(t=>t.value!==(suggestion.guide[t.dataset.tip]||""))
+  function showGuide(data,code){
+    if(!guide)return
+    guide.hidden=!data.saved
+    if(guide.hidden)return
+    message.textContent=""
+    const view=byId("guide-view")
+    view.hidden=!data.published
+    view.search="?category="+encodeURIComponent(code)
+    for(const t of tips)t.value=data.guide[t.dataset.tip]||""
+    guide.querySelector('[data-guide="create"]').textContent=data.guide.watch?"Обновить с ИИ":"Создать подсказки с ИИ"
+  }
+  function guideControls(){
+    if(!guide||guide.hidden||!suggestion?.saved)return
+    const blocked=pending||suggestion.category!==picker.value
+    for(const t of tips)t.readOnly=blocked
+    for(const b of guide.querySelectorAll("button")){
+      b.disabled=blocked||(b.dataset.guide==="save"?!dirty():dirty())
+        ||(b.dataset.guide==="publish"&&(suggestion.live||!suggestion.guide.watch))
+    }
+    byId("guide-state").textContent=dirty()?"Есть несохранённые правки":suggestion.live?"Опубликовано":
+      suggestion.published?"Есть неопубликованные изменения":"Черновик"
+  }
+  guide?.addEventListener("input",()=>{message.textContent="";selectFormat()})
+  guide?.addEventListener("click",async e=>{
+    const action=e.target.dataset.guide
+    if(!action||pending||e.target.disabled)return
+    const code=suggestion.category
+    if(action==="create"&&!confirm("Отправить сохранённую статью в OpenAI? Запрос платный. Новые подсказки заменят черновик только этой категории. Публикация не изменится."))return
+    if(action==="publish"&&!confirm("Открыть зрителям статью и подсказки для категории «"+suggestion.label+"» на тестовом стенде?"))return
+    const body=new URLSearchParams({action,category:code,stamp:suggestion.stamp})
+    if(action==="save")for(const t of tips)body.set(t.dataset.tip,t.value)
+    pending=true
+    selectFormat()
+    message.setAttribute("role","status")
+    message.textContent=action==="create"?"Готовим подсказки…":"Сохраняем…"
+    try{
+      const response=await fetch("guide/",{method:"POST",mode:"same-origin",
+        headers:{"X-CSRFToken":form.elements.csrfmiddlewaretoken.value},body})
+      if(response.redirected||response.status===403)throw Error()
+      const data=await response.json()
+      if(!response.ok){
+        message.setAttribute("role","alert")
+        message.textContent=data.error
+        return
+      }
+      saved[code]=data
+      suggestion={...data,category:code}
+      showGuide(data,code)
+      message.textContent=action==="publish"?"Подготовка опубликована.":action==="create"?
+        "Черновик готов. Расход за запрос · "+data.cost+". Проверьте подсказки перед публикацией.":"Правки сохранены в черновике."
+    }catch{
+      message.setAttribute("role","alert")
+      message.textContent="Не удалось подтвердить результат. Проверьте вход и журнал расходов перед повтором."
+    }finally{
+      pending=false
+      selectFormat()
+    }
+  })
   function selectFormat(){
     const chosen=picker.selectedOptions[0]
     const {low,high,reason,url,basis:label}=chosen.dataset
@@ -18,14 +79,15 @@
     const link=basis.querySelector("a")
     link.hidden=!url
     if(url)link.href=url
-    generate.disabled=pending||!chosen.value||generate.hasAttribute("data-blocked")
-    accept.disabled=pending||chosen.value!==suggestion?.category
+    guideControls()
+    generate.disabled=pending||dirty()||!chosen.value||generate.hasAttribute("data-blocked")
+    accept.disabled=pending||dirty()||chosen.value!==suggestion?.category
     dismiss.disabled=pending
-    picker.disabled=pending
+    picker.disabled=pending||dirty()
     byId("edit-variant").disabled=accept.disabled
     byId("write-variant").hidden=!chosen.value||!!saved[chosen.value]||pending||suggestion?.category===chosen.value
     for(const button of variants.querySelectorAll("[data-variant]")){
-      button.disabled=pending
+      button.disabled=pending||dirty()
       button.setAttribute("aria-pressed",String(!!suggestion?.saved&&button.dataset.variant===suggestion.category))
     }
   }
@@ -56,6 +118,7 @@
   function show(data,option){
     const output=byId('result-text'), sources=byId('result-sources')
     suggestion={...data,category:option.value}
+    showGuide(data,option.value)
     byId("result-heading").textContent=(data.saved?"Сохранённая статья · ":"Предложение · ")+option.textContent
     byId("result-cost").textContent=data.saved?(data.candidate?"Сверьте категорию в матрице.":"Просмотр без расходов"):"Расход за запрос · "+data.cost
     dismiss.textContent=data.saved?"Закрыть":"Отклонить"
@@ -120,6 +183,7 @@
     }
   }
   dismiss.onclick=()=>{
+    if(dirty()&&!confirm("Закрыть без сохранения подсказок?"))return
     result.hidden=status.hidden=true
     suggestion=null
     selectFormat()
@@ -143,7 +207,7 @@
   }
   article.addEventListener("input",measure)
   window.addEventListener("beforeunload",e=>{
-    if(pending||(suggestion&&!suggestion.saved)||(dialog.open&&field.value!==field.defaultValue)){e.preventDefault();e.returnValue=""}
+    if(pending||dirty()||(suggestion&&!suggestion.saved)||(dialog.open&&field.value!==field.defaultValue)){e.preventDefault();e.returnValue=""}
   })
   function openVariant(code){
     if(pending||!Array.from(picker.options).some(o=>o.value===code))return

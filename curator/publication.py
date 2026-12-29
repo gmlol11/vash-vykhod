@@ -1,9 +1,9 @@
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from urllib.parse import urlencode
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.http import HttpResponseBadRequest, JsonResponse
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -11,7 +11,9 @@ from .access import can, desk
 from .articles import FORMATS
 from .catalog import back
 from .editor import BLOCKS
-from .models import Change, Draft, Production, Publication, Show
+from .guides import FIELDS
+from .models import Change, Draft, Production, Program, Publication, Show
+from .program import program_category, track_event
 
 
 def release(pid, blocks, actor):
@@ -86,9 +88,34 @@ class PublicPrep:
     links: list
     title: str
     has_article: bool = False
+    category: str = ""
+    category_label: str = ""
+    guide: list = field(default_factory=list)
+    choices: list = field(default_factory=list)
 
 
-def read_prep(show_id, depth, interests):
+def category_prep(p, category, depth, *, pinned=False):
+    if not p.published.get("stage_preview"):
+        return None
+    snapshots = dict(p.articles.exclude(published={}).values_list("category", "published"))
+    if not snapshots:
+        return None
+    title = p.published["title"]
+    if not category and len(snapshots) == 1:
+        category = next(iter(snapshots))
+    if category not in snapshots:
+        if category and not pinned:
+            raise Http404
+        choices = [{"code": c, "label": FORMATS[c].label} for c in sorted(snapshots)]
+        return PublicPrep("unavailable" if category else "choose", None, [], [], title, choices=choices)
+    snap = snapshots[category]
+    guide = [{"label": label, "text": snap["guide"][key]} for key, label in FIELDS.items()]
+    blocks = [] if depth == "short" else [{"label": BLOCKS["article"], "text": snap["text"]}]
+    return PublicPrep("ready", snap["revision"], blocks, [], title, True,
+                      category, FORMATS[category].label, guide)
+
+
+def read_prep(show_id, depth, interests, category="", *, pinned=False):
     show = get_object_or_404(
         Show.objects.select_related("production"),
         pk=show_id,
@@ -96,9 +123,10 @@ def read_prep(show_id, depth, interests):
     )
     p = show.production
     if not p.published:
-        from django.http import Http404
-
         raise Http404
+    release = category_prep(p, category, depth, pinned=pinned)
+    if release:
+        return release
     v = p.versions.last()
     blocks = []
     links = []
@@ -132,22 +160,35 @@ def read_prep(show_id, depth, interests):
     )
 
 
+def selected_program(request, show_id):
+    visitor = request.session.get("visitor")
+    if visitor:
+        program = Program.objects.filter(owner=visitor).first()
+        if program and str(show_id) in program.chosen + program.additions:
+            return program
+
+
 def prep_api(request, show_id):
-    return JsonResponse(
-        asdict(
-            read_prep(
-                show_id, request.GET.get("depth"), request.GET.getlist("interest")
-            )
-        )
-    )
+    program = selected_program(request, show_id)
+    code = program_category(program, str(show_id)) if program else ""
+    return JsonResponse(asdict(read_prep(show_id, request.GET.get("depth"), request.GET.getlist("interest"),
+                                         code or request.GET.get("category", ""), pinned=bool(code))))
+
+
+def play_preparation(request, pid, *, api=False):
+    p = get_object_or_404(Production.objects.select_related("theatre"), pk=pid, archived=False,
+                          published__stage_preview=True)
+    data = category_prep(p, request.GET.get("category"), request.GET.get("depth"))
+    if not data:
+        raise Http404
+    if api:
+        return JsonResponse(asdict(data))
+    return render(request, "visit.html", {"production": p, "card": p.published})
 
 
 def public_page(request, show_id):
-    from .models import Program
-    from .program import track_event
-
-    program = Program.objects.filter(owner=request.session.get("visitor")).first()
-    if program and str(show_id) in program.chosen + program.additions:
+    program = selected_program(request, show_id)
+    if program:
         track_event(program.run_id, "opened", str(show_id))
     show = (
         Show.objects.select_related("production__theatre")
@@ -157,5 +198,6 @@ def public_page(request, show_id):
     )
     return render(request, "visit.html", {
         "show": show,
+        "production": show.production if show else None,
         "card": show.production.published if show else {},
     })

@@ -3,15 +3,35 @@ if (document.querySelector("[data-visit]")) {
   const params=new URLSearchParams(location.search)
   let readingRequest=0
   depth.value=params.get("depth")==="short"?"short":"full"
-  async function loadVisit(){
+  const path=root.dataset.visit?"shows/"+root.dataset.visit:"plays/"+encodeURIComponent(root.dataset.play)
+  function add(tag,text,cls=""){
+    const node=document.createElement(tag)
+    node.textContent=text
+    node.className=cls
+    out.append(node)
+    return node
+  }
+  async function loadVisit(openArticle=false){
     const requestId=++readingRequest
     params.set("depth",depth.value)
     out.setAttribute("aria-busy","true")
     try {
-      const response=await fetch("/api/shows/"+root.dataset.visit+"/prep/?"+params)
+      const response=await fetch("/api/"+path+"/prep/?"+params)
       if(!response.ok)throw Error()
       const data=await response.json()
       if(requestId!==readingRequest)return
+      if(data.choices?.length){
+        out.replaceChildren()
+        add("h2",data.status==="unavailable"?"Подготовка по вашей категории пока в работе":"Выберите ракурс")
+        add("p","Статьи об этом спектакле")
+        for(const c of data.choices){
+          const a=add("a",c.label)
+          const query=new URLSearchParams(params)
+          query.set("category",c.code)
+          a.href="/visit/play/"+encodeURIComponent(root.dataset.play)+"/?"+query
+        }
+        return
+      }
       if(root.dataset.preview && !data.version && !data.blocks.length){
         const questions={
           music:"Прислушайтесь, как меняется музыка при появлении нового героя. Когда она подсказывает больше, чем реплика?",
@@ -25,15 +45,31 @@ if (document.querySelector("[data-visit]")) {
       }
       root.querySelector("h1").textContent=data.title
       out.textContent=data.blocks.length||data.has_article?"":"Подготовка в работе"
-      if(depth.value==="short"&&data.has_article){
-        const open=document.createElement("button")
-        open.type="button"
-        open.textContent="Прочитать статью целиком"
-        open.onclick=()=>{depth.value="full";loadVisit()}
-        out.append(open)
+      if(data.category_label){
+        add("p","Ракурс · "+data.category_label,"angle")
+        params.set("category",data.category)
       }
-      for(const block of data.blocks){const h=document.createElement("h2"),p=document.createElement("p");h.textContent=block.label;p.textContent=block.text;out.append(h,p)}
-      for(const link of data.links){const a=document.createElement("a");a.href=link;a.textContent="Материалы театра";out.append(a)}
+      history.replaceState(null,"","?"+params)
+      for(const tip of data.guide||[]){
+        add("h2",tip.label)
+        add("p",tip.text,"tip")
+      }
+      for(const block of data.blocks){
+        const heading=add("h2",block.label,data.guide?.length?"article-heading":"")
+        if(openArticle===true){
+          heading.tabIndex=-1
+          heading.focus()
+          heading.scrollIntoView({block:"start"})
+          openArticle=false
+        }
+        add("p",block.text,"article-body")
+      }
+      if(depth.value==="short"&&data.has_article){
+        const open=add("button","Прочитать статью целиком")
+        open.type="button"
+        open.onclick=()=>{depth.value="full";loadVisit(true)}
+      }
+      for(const link of data.links)add("a","Материалы театра").href=link
     }catch{
       if(requestId!==readingRequest)return
       out.textContent="Материал пока недоступен. "

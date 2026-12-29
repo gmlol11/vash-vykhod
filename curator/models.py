@@ -132,6 +132,8 @@ class ArticleVariant(m.Model):
     category = m.CharField(max_length=32)
     basis = m.CharField(max_length=16)
     block = m.JSONField()
+    guide = m.JSONField(default=dict, blank=True)
+    published = m.JSONField(default=dict, blank=True)
     revision = m.PositiveIntegerField(default=1)
     actor = m.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=m.SET_NULL)
     updated = m.DateTimeField(auto_now=True)
@@ -186,6 +188,7 @@ class Program(m.Model):
     run = m.ForeignKey(Run, on_delete=m.PROTECT)
     chosen = m.JSONField(default=list)
     additions = m.JSONField(default=list)
+    categories = m.JSONField(default=dict, blank=True)
 
 
 class Event(m.Model):

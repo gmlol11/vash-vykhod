@@ -1,5 +1,6 @@
 import json
 import os
+from contextlib import nullcontext
 from urllib.request import Request, urlopen
 
 from django.contrib import messages
@@ -12,11 +13,12 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .access import can, desk
-from .articles import FORMATS, MAX_TEXT, article_metadata, article_options, article_token
+from .articles import FORMATS, MAX_TEXT, ProviderError, article_metadata, article_options, article_token
 from .card import Conflict
 from .catalog import back
 from .models import ArticleVariant, Change, Draft, Production, Source
-from .usage import RUB
+from .guides import FIELDS, generate_guide, publish_guide, save_guide
+from .usage import BudgetStop, RUB
 
 BLOCKS = {
     "article": "Статья к спектаклю",
@@ -48,6 +50,9 @@ def find_sources(pid, query):
 def variant_data(item):
     info = item.block["article"]
     return dict(label=FORMATS[item.category].label, saved=True, candidate=item.basis == "candidate",
+                guide=item.guide, stamp=item.updated.isoformat(), published=bool(item.published),
+                live=bool(item.published and item.published["revision"] == item.revision
+                          and item.published["guide"] == item.guide),
                 text=item.block["text"], meta=article_token(item.production_id, info),
                 source=item.block.get("source"), citations=info.get("citations") or info.get("sources", []))
 
@@ -63,6 +68,7 @@ def store_article(p, block, actor, *, standalone=False):
     if created or block != variant.block:
         if not created and block["text"] != variant.block["text"]:
             meta["citations"] = []
+            variant.guide = {}
         variant.revision = meta["revision"] = previous + 1
         if standalone:
             Change.objects.create(production=p, actor=actor, kind="article",
@@ -94,6 +100,45 @@ def save_article(request, pid):
     except Conflict:
         return JsonResponse({"error": "Статья уже изменилась. Скопируйте правки и откройте свежую версию."},
                             status=409)
+
+
+@desk("edit")
+@require_POST
+def guide(request, pid):
+    form = request.POST
+    action, code = form.get("action"), form.get("category")
+    if action == "publish" and not can(request.user, "publish"):
+        raise PermissionDenied
+    if action not in ("save", "create", "publish") or code not in FORMATS:
+        return JsonResponse({"error": "Выберите действие и категорию."}, status=400)
+    try:
+        # Never hold a row lock while waiting for OpenAI.
+        variants = ArticleVariant.objects.select_related("production")
+        if action == "publish":
+            variants = variants.select_for_update()
+        with transaction.atomic() if action == "publish" else nullcontext():
+            item = get_object_or_404(variants, production_id=pid, category=code,
+                                     production__archived=False, production__published__stage_preview=True)
+            if form.get("stamp") != item.updated.isoformat():
+                raise Conflict
+            cost = None
+            if action == "create":
+                entry = generate_guide(item, request.user)
+                cost = f"{entry.cost_usd * RUB:.3f} ₽"
+            elif action == "save":
+                save_guide(item, form, request.user)
+            else:
+                publish_guide(item, request.user)
+        return JsonResponse(dict(variant_data(item), cost=cost))
+    except Conflict:
+        return JsonResponse({"error": "Версия уже изменилась. Сохраните правки отдельно и обновите страницу."},
+                            status=409)
+    except BudgetStop as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
+    except ProviderError as exc:
+        return JsonResponse({"error": str(exc)}, status=502)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
 
 
 @transaction.atomic
@@ -250,7 +295,7 @@ def editor(request, pid):
             back=back(request),
             revision=f.get("revision") if error else d.revision,
             conflict=conflict,
-            generator=generator, variants=variants,
+            generator=generator, variants=variants, guide_fields=FIELDS,
             charges=charges, spent=sum(r.rub for r in charges),
             article_token=article_token(pid, meta) if meta else "",
             article_category=meta["category"] if meta else "",

@@ -68,7 +68,10 @@ def library(request):
             flags.append("Нет ссылок")
         if last.get(key) in ("invalid", "unknown", "rejected"):
             flags.append("Проверить запрос")
-        states = {"saved": bool(v), "missing": not v, "candidate": candidate, "check": bool(flags)}
+        live = bool(v and v.published)
+        pending = bool(v and (not live or v.published["revision"] != v.revision or v.published["guide"] != v.guide))
+        states = {"saved": bool(v), "missing": not v, "candidate": candidate, "check": bool(flags),
+                  "live": live, "pending": pending}
         counts.update(states)
         title = p.published.get("title", p.title)
         if ((category and category != code) or (state and not states.get(state)) or
@@ -76,6 +79,7 @@ def library(request):
             continue
         rows.append(dict(pid=p.pk, title=title, theatre=p.theatre.name, label=fmt.label, code=code,
                          candidate=candidate, size=size, sources=sources, cost=spent[key] * RUB,
+                         live=live, pending=pending, guide=bool(v and v.guide),
                          flags=flags, running=last.get(key) == "running"))
     rows.sort(key=lambda row: (row["title"].casefold(), row["theatre"], row["label"]))
     return render(request, "articles.html", dict(
@@ -83,5 +87,6 @@ def library(request):
         formats=FORMATS, category=category, budget=budget(), model=MODEL, meter=meter,
         requests=len(requests), counts=counts, target=target, covered=len(catalog & {pk for pk, _ in saved}),
         catalog=len(catalog), filters=[("saved", "Сохранены"), ("missing", "Без текста"),
+                                       ("live", "У зрителей"), ("pending", "Ждут публикации"),
                                        ("candidate", "Сверить категорию"), ("check", "Проверить текст или запрос")],
     ))

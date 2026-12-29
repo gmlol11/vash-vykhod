@@ -1,5 +1,5 @@
-<section class="panel stack"><h2>Публикация</h2>
-<p id="article-warning" role="status" hidden><strong id="article-audience"></strong> Статья будет общей для всех зрителей. Перед публикацией проверьте аудиторию и источник.</p>
+<section class="panel stack"><h2>Общая подготовка</h2>
+<p id="article-warning" role="status" hidden><strong id="article-audience"></strong> Этот текст доступен как общая подготовка. Версии для категорий публикуются в разделе «Статья к спектаклю».</p>
 <p role="alert" id="publish-error" hidden></p>
 {% if publisher %}<form action="publish/" method="post" class="stack" id="publish-prep"><input type="hidden" name="back" value="{{ back }}">{% csrf_token %}<input type="hidden" name="revision" value="{{ d.revision }}">
 <label><input required type="checkbox" name="facts"> Факты и состав проверены</label><label><input required type="checkbox" name="rights"> Права на материалы проверены</label><label><input required type="checkbox" name="spoilers"> Спойлеров нет</label>

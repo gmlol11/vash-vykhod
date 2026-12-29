@@ -4,12 +4,12 @@
   <section class="panel stack" aria-label="Состояние подготовки">
     <div class="article-totals">
       <div>Спектакли Ticketland<strong>{{ covered }} из {{ catalog }}</strong><small>Есть хотя бы одна статья</small></div>
-      <div>Сохранено статей<strong>{{ counts.saved }} из {{ target }}</strong><a href="?state=missing">Без текста · {{ counts.missing }}</a></div>
+      <div>Сохранено статей<strong>{{ counts.saved }} из {{ target }}</strong><a href="?state=live">У зрителей · {{ counts.live }}</a> · <a href="?state=pending">К публикации · {{ counts.pending }}</a></div>
       <div>Расходы по API<strong>{{ budget.rub|floatformat:2 }} ₽</strong><small>из {{ budget.cap|floatformat:0 }} ₽ · резерв {{ budget.pending|floatformat:2 }} ₽</small></div>
       <div>Доступно<strong>{{ budget.remaining|floatformat:2 }} ₽</strong><small>Расчёт по {{ budget.rate }} ₽ за $1</small></div>
     </div>
     <details class="article-bill"><summary>{{ model }} · {{ requests }} запросов · {{ budget.spent|floatformat:4 }} USD · Как считаем</summary>
-      <p>Ввод {{ meter.input }} токенов, из них из кэша {{ meter.cached }}, записано в кэш {{ meter.writes }}. Вывод {{ meter.output }} токенов. Веб-поисков {{ meter.searches }}. Редакторских правок через API {{ meter.edits }}.</p>
+      <p>Ввод {{ meter.input }} токенов, из них из кэша {{ meter.cached }}, записано в кэш {{ meter.writes }}. Вывод {{ meter.output }} токенов. Веб-поисков {{ meter.searches }}. Редакторских правок через API {{ meter.edits }}. Запросов на подсказки {{ meter.guides }}.</p>
       <p>Включены запросы куратора и массовая генерация с момента подключения учёта. Резерв покрывает незавершённые запросы и ответы без данных о расходе. Итоговое списание зависит от курса оплаты. <a href="https://developers.openai.com/api/docs/pricing/" target="_blank" rel="noopener noreferrer">Тариф OpenAI ↗</a></p>
     </details>
   </section>
@@ -34,6 +34,7 @@
       <div><a href="/desk/prep/{{ row.pid }}/?variant={{ row.code }}&amp;back={{ request.get_full_path|urlencode }}#article-tools">{{ row.title }}</a><small>{{ row.theatre }}</small></div>
       <div>{{ row.label }}{% if row.candidate %}<small>Сверить категорию</small>{% endif %}</div>
       <div>{% if row.size %}{{ row.size }} зн. · {{ row.sources }} ист.{% elif row.running %}Генерируется{% else %}Без текста{% endif %}
+        {% if row.size %}<small>{% if row.live %}<a class="reader-link" href="/visit/play/{{ row.pid }}/?category={{ row.code }}" target="_blank" rel="noopener">У зрителей ↗</a>{% endif %}{% if row.pending %}{% if row.live %} · {% endif %}{% if row.guide %}Черновик{% else %}Нужны подсказки{% endif %}{% endif %}</small>{% endif %}
         {% if row.flags %}<small><strong>{{ row.flags|join:" · " }}</strong></small>{% endif %}</div>
       <div>{{ row.cost|floatformat:2 }} ₽</div>
     </article>

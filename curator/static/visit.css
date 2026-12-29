@@ -53,3 +53,10 @@ select { width: auto; border-radius: 12px; background: var(--panel); color: var(
   .wordmark { font-size: 1.6rem; }
   .back { font-size: .9rem; }
 }
+
+#reading .angle { font: 600 1rem/1.5 system-ui,sans-serif; color: var(--wine); }
+#reading .tip { font: 1.24rem/1.53 Georgia,serif; text-wrap: pretty; }
+#reading .tip:last-of-type { margin-bottom: 1.6rem; }
+#reading .article-heading { border-top: 1px solid var(--line); padding-top: 1.5rem; scroll-margin-top: 1rem; }
+#reading .article-body { font: 1.18rem/1.7 Georgia,serif; }
+#reading button:focus-visible { outline: 3px solid var(--wine); outline-offset: 3px; }
