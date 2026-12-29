@@ -225,13 +225,16 @@ class ArticleCases(DeskCase):
         from curator.publication import publish, read_prep
         from curator.models import Draft, Publication
         text = "А" * 2100
-        call.return_value = (text, [{"url": "https://example.org/", "title": "Сайт", "offset": 14}])
+        from tools.check_article_costs import response
+        call.return_value = response()
+        call.return_value["output"][-1]["content"][0]["text"] = text
         reply = self.client.post(self.url, {"category": "classic", "title": "Чужая карточка"})
         self.assertEqual(reply.status_code, 200)
         for value in (b"fake-private", b"PRIVATE TEMPLATE"):
             self.assertNotIn(value, reply.content)
         self.assertFalse(Draft.objects.exists())
         self.assertFalse(Publication.objects.exists())
+        from curator.articles import article_token
         data = {"action": "draft", "revision": 0, "article": text, "article_meta": reply.json()["meta"]}
         self.assertEqual(self.client.post(self.prep, data).status_code, 302)
         draft = Draft.objects.get()
@@ -239,12 +242,14 @@ class ArticleCases(DeskCase):
         with self.assertRaises(ValueError):
             publish(draft,self.user)
         source = self.p.sources.create(url="https://example.com", author="Театр", fact="Сад")
+        data["article_meta"] = article_token(self.p.pk, draft.blocks[0]["article"])
         self.client.post(self.prep, {**data, "article": "А\r\n" * 1250 + "А", "revision": 1,
                                      "src_article": source.pk})
         draft.refresh_from_db()
         with self.assertRaises(ValueError):
             publish(draft,self.user)
         text = "А\n" * 1249 + "АА"
+        data["article_meta"] = article_token(self.p.pk, draft.blocks[0]["article"])
         self.client.post(self.prep, {**data, "article": text.replace("\n","\r\n"), "revision": 2,
                                      "src_article": source.pk})
         draft.refresh_from_db()

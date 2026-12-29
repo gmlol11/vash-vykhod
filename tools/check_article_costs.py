@@ -1,0 +1,112 @@
+"""Offline checks for edition storage and the shared spend limit."""
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.test import TestCase
+
+from curator.articles import generate_one
+from curator.card import Conflict
+from curator.editor import save_draft
+from curator.models import ArticleVariant, Draft, Generation, Publication
+from curator.usage import charge, budget, reserve, BudgetStop
+from tools.check_workflows import DeskCase
+
+
+def response(n=2100):
+    return {"id": "resp_mock", "model": "gpt-6-luna", "status": "completed",
+            "output": [{"type": "web_search_call", "status": "completed", "action": {"type": "search"}},
+                       {"type": "web_search_call", "status": "completed", "action": {"type": "open_page"}},
+                       {"type": "message", "content": [{"type": "output_text", "text": "Я"*n,
+                           "annotations": [{"type": "url_citation", "title": "Сайт",
+                               "url": "https://theatre.example/", "start_index": n, "end_index": n}]}]}],
+            "usage": {"input_tokens": 10000, "output_tokens": 1200,
+                      "input_tokens_details": {"cached_tokens": 1000, "cache_write_tokens": 2000},
+                      "output_tokens_details": {"reasoning_tokens": 50}}}
+
+
+class CostTests(TestCase):
+    def test_usage_meters_writes_reads_and_search(self):
+        amount, usage = charge(response())
+        self.assertEqual(usage["searches"], 1)
+        self.assertEqual(amount, Decimal("0.01156"))
+        answer = response()
+        answer["usage"]["input_tokens"] += 300000
+        self.assertEqual(charge(answer)[0], Decimal("0.07282"))
+        for bad in (None, {}, {"input_tokens": -1, "output_tokens": 0}):
+            with self.assertRaises(ValueError):
+                charge({**answer, "usage": bad})
+
+
+@patch.dict("os.environ", OPENAI_API_KEY="fixture-value")
+@patch("curator.articles.load_prompt", return_value=("private template", "test1"))
+@patch("curator.articles.call_openai")
+class GenerationTests(DeskCase):
+    def test_batch_is_unique_and_does_not_publish(self, send, load):
+        send.return_value = response()
+        for code in ("classic", "wow", "classic"):
+            generate_one(self.p, code, basis="assigned")
+        self.assertEqual(send.call_count, 2)
+        self.assertEqual(ArticleVariant.objects.count(), 2)
+        self.assertEqual(Generation.objects.count(), 2)
+        self.assertEqual(budget()["spent"], Decimal("0.02312"))
+        self.assertEqual(budget()["held"], 0)
+        self.assertFalse(Draft.objects.exists() or Publication.objects.exists())
+
+    def test_manual_choice_requires_save_and_checks_revision(self, send, load):
+        send.return_value = response()
+        preview = generate_one(self.p, "classic")
+        self.assertFalse(ArticleVariant.objects.exists())
+        self.client.force_login(self.user)
+        url = "/desk/prep/garden/"
+        data = {"action":"draft", "revision":0,"article":preview["text"],"article_meta":preview["meta"]}
+        self.assertEqual(self.client.post(url,data).status_code,302)
+        variant = ArticleVariant.objects.get()
+        self.assertEqual(variant.block["text"], preview["text"])
+        self.assertEqual(self.client.post(url,{**data,"revision":1,"article":"чужая правка"}).status_code,409)
+        self.assertEqual(ArticleVariant.objects.get().block,variant.block)
+        self.assertEqual(Draft.objects.get().revision,1)
+
+    def test_cap_blocks_both_modes(self, send, load):
+        Generation.objects.create(production=self.p, category="wow", model="gpt-6-luna",
+                                  state="done", cost_usd=Decimal("22.20"))
+        for basis in ("assigned", ""):
+            with self.assertRaises(BudgetStop):
+                generate_one(self.p,"classic",basis=basis)
+        send.assert_not_called()
+
+    def test_lost_reply_keeps_reservation(self, send, load):
+        send.side_effect=TimeoutError()
+        with self.assertRaises(TimeoutError):
+            generate_one(self.p,"classic",basis="assigned")
+        self.assertGreater(budget()["held"], 0)
+        with self.assertRaises(BudgetStop):
+            generate_one(self.p,"classic",basis="assigned")
+        self.assertEqual(send.call_count,1)
+
+    def test_incomplete_response_is_charged_but_not_accepted(self, send, load):
+        send.return_value={**response(),"status":"incomplete"}
+        with self.assertRaises(ValueError):
+            generate_one(self.p,"classic",basis="assigned")
+        self.assertEqual(budget()["spent"], Decimal("0.01156"))
+        self.assertFalse(ArticleVariant.objects.exists())
+
+    def test_plan_and_safe_resume(self, send, load):
+        from io import StringIO
+        from django.core.management import call_command
+        from curator.library import plan
+        from curator.models import Assessment, Criterion
+        for code, mark in (("avant", "Проверить"), ("classic", "Проверить"), ("mask", "Да")):
+            item, _ = Criterion.objects.get_or_create(
+                code=code, defaults=dict(name=code, order=1, group="test"))
+            Assessment.objects.create(production=self.p, criterion=item, proposed=mark)
+        self.assertEqual(plan(), [(self.p, "avant", "candidate")])
+        Assessment.objects.filter(production=self.p).update(proposed="Да")
+        self.assertEqual({code for _, code, basis in plan() if basis=="assigned"}, {"classic", "avant"})
+        send.return_value = response()
+        call_command("generate_articles", stdout=StringIO())
+        send.assert_not_called()
+        for limit in (1, 5, 5):
+            call_command("generate_articles", apply=True, limit=limit, stdout=StringIO())
+        self.assertEqual(send.call_count, 2)
+        self.assertEqual(ArticleVariant.objects.count(), 2)
+        self.assertFalse(Draft.objects.exists() or Publication.objects.exists())

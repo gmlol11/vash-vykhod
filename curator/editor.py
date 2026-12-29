@@ -14,7 +14,7 @@ from .access import can, desk
 from .articles import FORMATS, MAX_TEXT, article_metadata, article_options, article_token
 from .card import Conflict
 from .catalog import back
-from .models import Change, Draft, Production, Source
+from .models import ArticleVariant, Change, Draft, Production, Source
 
 BLOCKS = {
     "article": "Статья к спектаклю",
@@ -60,6 +60,19 @@ def save_draft(pid, blocks, revision, actor):
             raise ValueError("Источник другой постановки")
         if b.get("show") and not p.shows.filter(pk=b["show"]).exists():
             raise ValueError("Чужой показ")
+        if b["kind"] == "article" and (meta := b.get("article")):
+            variant, created = ArticleVariant.objects.select_for_update().get_or_create(
+                production=p, category=meta["category"], defaults={"basis": "manual", "block": b}
+            )
+            previous = 0 if created else variant.revision
+            if meta.get("revision", 0) != previous:
+                raise Conflict
+            if created or b != variant.block:
+                if not created and b["text"] != variant.block["text"]:
+                    meta["citations"] = []
+                variant.revision = meta["revision"] = previous + 1
+                variant.block, variant.actor = b, actor
+                variant.save()
     Change.objects.create(
         production=p,
         actor=actor,

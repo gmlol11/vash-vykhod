@@ -127,6 +127,33 @@ class Draft(m.Model):
     published = m.BooleanField(default=False)
 
 
+class ArticleVariant(m.Model):
+    production = m.ForeignKey(Production, on_delete=m.CASCADE, related_name="articles")
+    category = m.CharField(max_length=32)
+    basis = m.CharField(max_length=16)
+    block = m.JSONField()
+    revision = m.PositiveIntegerField(default=1)
+    actor = m.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=m.SET_NULL)
+    updated = m.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [m.UniqueConstraint(fields=["production", "category"], name="one_article_per_category")]
+
+
+class Generation(m.Model):
+    production = m.ForeignKey(Production, on_delete=m.PROTECT, related_name="generations")
+    category = m.CharField(max_length=32)
+    model = m.CharField(max_length=100)
+    batch = m.BooleanField(default=False)
+    started = m.DateTimeField(auto_now_add=True)
+    finished = m.DateTimeField(null=True)
+    state = m.CharField(max_length=16, default="running")
+    response_id = m.CharField(max_length=128, blank=True)
+    usage = m.JSONField(default=dict)
+    cost_usd = m.DecimalField(max_digits=15, decimal_places=9, null=True)
+    hold_usd = m.DecimalField(max_digits=9, decimal_places=4, default=0)
+
+
 class Publication(m.Model):
     production = m.ForeignKey(Production, on_delete=m.PROTECT, related_name="versions")
     blocks = m.JSONField()
