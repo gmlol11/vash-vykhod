@@ -66,6 +66,7 @@ def make_snapshot(now, ids=None):
                 high=str(s.high) if s.high is not None else None,
                 url=s.url if s.url.startswith("https://") else "",
                 age=pub.get("age"),
+                age_note=pub.get("age_note", ""),
                 age_conflict=p.age_check == "Расхождение",
                 minutes=pub.get("minutes"),
                 genre=pub.get("genre"),

@@ -8,6 +8,23 @@
 <label>Название<input name="title" value="{{ values.title }}" required></label>
 <div class="grid"><label>Сцена<input name="stage" value="{{ values.stage }}"></label><label>Длительность, мин<input name="minutes" min="1" max="1440" value="{{ values.minutes|default_if_none:'' }}" type="number"></label><label>Возраст<input type="number" name="age" min="0" max="99" value="{{ values.age|default_if_none:'' }}"></label></div>
 <label><input name="resolve" type="checkbox" {% if submitted.resolve %}checked{% endif %}> Возраст сверен с театром</label>
+{% with review=p.details.age_review dates=p.details.schedule_review %}
+{% if review or dates %}
+<section class="notice" aria-label="Сверка с театром">
+  {% if review %}
+    <strong>Возраст для подбора · {% if p.age_check == "Проверено" %}{{ review.minimum }}+{% else %}требуется повторная сверка{% endif %}</strong>
+    <p>На {{ review.checked }} у театра {{ review.theatre }}+, в Ticketland {{ review.ticketland }}+.</p>
+    {% if review.condition %}<p>{{ review.condition }}</p>{% endif %}
+  {% endif %}
+  {% if dates %}
+    <strong>Афиша театра на {{ dates.checked }}</strong>
+    <p>{{ dates.summary }}</p>
+    <p>В партнёрской выгрузке на момент сверки доступных показов не было.</p>
+  {% endif %}
+  {% if official %}<a href="{{ official }}" target="_blank" rel="noopener noreferrer">Открыть источник театра ↗</a>{% endif %}
+</section>
+{% endif %}
+{% endwith %}
 {% for key,label,value in extras %}<label>{{ label }}{% if key == 'synopsis' or key == 'note' %}<textarea name="{{ key }}">{{ value }}</textarea>{% else %}<input name="{{ key }}" value="{{ value }}">{% endif %}</label>{% endfor %}
 <input type="hidden" name="traits" value="1">
 {% for key,label,tags in traits %}

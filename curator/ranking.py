@@ -87,7 +87,8 @@ class RecommendationResult:
 def public_item(s):
     return dict(pid=s["pid"], title=s["title"], theatre=s["theatre"], dates=[],
                 poster=s.get("poster", ""), preview=s.get("stage_preview", False),
-                age=None if s["age_conflict"] else s["age"], genre=s.get("genre"))
+                age=None if s["age_conflict"] else s["age"],
+                age_note="" if s["age_conflict"] else s.get("age_note", ""), genre=s.get("genre"))
 
 
 def include_preparations(items):
@@ -113,7 +114,7 @@ def afisha(request):
             continue
         item = items.setdefault(s["pid"], public_item(s))
         if not s["active"] or s["start"] <= snapshot.at:
-            item.setdefault("hold", "Новых дат пока нет")
+            item.setdefault("hold", "В подборе пока нет доступных дат" if s.get("stage_preview") else "Новых дат пока нет")
             continue
         reasons = available.excluded.get(s["id"])
         if reasons:

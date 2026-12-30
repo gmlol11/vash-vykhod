@@ -366,6 +366,7 @@ if(document.body.dataset.service==="live"){
     const details=el("div","","details")
     const meta=[item.theatre,item.age!=null?item.age+"+":"",item.dates[0]?.minutes?item.dates[0].minutes+" мин":""].filter(Boolean)
     details.append(el("small",meta.join(" / ")),el("h2",item.title))
+    if(item.age_note)details.append(el("small",item.age_note))
     article.append(photo(item),details)
     if(mode==="afisha"&&item.preparations?.length)details.append(readLink(item))
     if(!item.dates.length){

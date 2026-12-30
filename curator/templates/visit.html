@@ -29,9 +29,10 @@
             {% if card.stage %}<div><dt>Сцена</dt><dd>{{ card.stage }}</dd></div>{% endif %}
             {% if card.minutes %}<div><dt>Длительность</dt><dd>{{ card.minutes }} мин</dd></div>{% endif %}
             {% if card.age != None and production.age_check != "Расхождение" %}
-              <div><dt>Возраст</dt><dd>{{ card.age }}+</dd></div>
+              <div><dt>{% if card.age_note %}Для подбора{% else %}Возраст{% endif %}</dt><dd>{{ card.age }}+</dd></div>
             {% endif %}
           </dl>
+          {% if card.age_note and production.age_check != "Расхождение" %}<p>{{ card.age_note }}</p>{% endif %}
           {% if show and not show.active %}<p>Показа нет в актуальной афише. Уточните дату у театра.</p>{% endif %}
         </aside>
       </div>

@@ -15,7 +15,7 @@
 <label>Показы<select name="shows"><option value="">Все</option><option value="fresh">Доступные</option><option value="stale">Устарели</option><option value="none">Без показов</option><option value="yes">Есть будущие</option></select></label>
 <label>Подготовка<select name="prep"><option value="">Любая</option><option>Нет текста</option><option>Черновик</option><option>На проверке</option><option>Опубликовано</option></select></label>
 <label>Публикация<select name="pub"><option value="">Любая</option><option value="yes">Опубликовано</option><option value="no">В работе</option></select></label>
-<label>Возрастная маркировка<select name="age_check"><option value="">Любая</option><option>Расхождение</option><option>Дополнить</option></select></label>
+<label>Возрастная маркировка<select name="age_check"><option value="">Любая</option><option>Расхождение</option><option>Проверено</option><option>Дополнить</option></select></label>
 <label>Предложение<select name="mark"><option value="">Все</option><option>Да</option><option>Нет</option><option>Проверить</option><option>Н/д</option></select></label>
 <label>Критерии<select name="mode"><option value="">Хотя бы один</option><option value="all">Все выбранные</option></select></label></div>
 <div class="choices">{% for k,v in codes.items %}<label><input type="checkbox" name="code" value="{{ k }}" {% if k in selected %}checked{% endif %}>{{ v }}</label>{% endfor %}

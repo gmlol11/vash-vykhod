@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from .access import desk
 from .catalog_import import age
-from .models import Change, Show, SourceLink
+from .models import Change, Production, Show, SourceLink
 
 URL = "https://csvdata.ticketland.ru/yandex/foraffiliates_all.xml"
 
@@ -118,6 +118,22 @@ def failed(reason):
     return report
 
 
+def age_conflict(link, rating):
+    p = link.production
+    review = p.details.get("age_review")
+    if review and p.age_check == "Проверено":
+        # A higher curator threshold is intentional only for this exact offer and rating.
+        theatre = age(review.get("theatre"))
+        return not (
+            rating is not None and rating == review.get("ticketland")
+            and p.age == review.get("minimum") == p.published.get("age")
+            and p.age is not None and theatre is not None and p.age >= max(rating, theatre)
+            and link.event_id == review.get("event_id")
+            and str(link.data.get("venueId")) == review.get("venue_id")
+        )
+    return rating is not None and p.age is not None and p.age != rating
+
+
 def sync_feed(stream, now):
     try:
         events, total = parse_feed(stream)
@@ -139,9 +155,12 @@ def sync_feed(stream, now):
             report = SyncReport(True, 0, len(events))
             for eid, (link, values, rating) in events.items():
                 p = link.production
-                if rating is not None and p.age is not None and p.age != rating:
+                if p.age_check != "Расхождение" and age_conflict(link, rating):
+                    if not Production.objects.filter(pk=p.pk, revision=p.revision).update(
+                        age_check="Расхождение", revision=p.revision + 1
+                    ):
+                        raise ValueError("Карточка изменилась во время сверки возраста")
                     p.age_check = "Расхождение"
-                    p.save(update_fields=["age_check"])
                 obj, created = Show.objects.update_or_create(
                     provider="ticketland",
                     external_id=eid,

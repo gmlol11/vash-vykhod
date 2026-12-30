@@ -4,6 +4,7 @@ from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .access import can, desk
+from .articles import safe_url
 from .catalog import back, number
 from .catalog_import import instant, source_show
 from .models import Change, Production, Show, SourceLink
@@ -89,10 +90,18 @@ def edit_card(pid, patch, revision, actor):
             p.details[key] = values
     if patch.get("resolve") and p.age is not None:
         p.age_check = "Проверено"
+    review = p.details.get("age_review")
+    if review and p.age != review.get("minimum"):
+        p.details.pop("age_review")
+        review = None
+        if not patch.get("resolve") or p.age is None:
+            p.age_check = "Расхождение"
     if publish:
         if p.age_check == "Расхождение":
             raise InvalidField("age", "Сверьте возраст с театром и подтвердите проверку")
         p.published = {k: getattr(p, k) for k in FIELDS[:4]}
+        if review and review.get("note"):
+            p.published["age_note"] = review["note"]
         p.published.update(
             {
                 k: v
@@ -194,6 +203,7 @@ def card(request, pid):
             error = str(exc)
             field = getattr(exc, "field", "")
     p = get_object_or_404(Production, pk=pid)
+    review_url = (p.details.get("age_review") or p.details.get("schedule_review") or {}).get("url")
     submitted = request.POST if error and request.POST.get("action") not in ("undo", "accept", "reject") else {}
     values = {k: submitted.get(k, getattr(p, k)) for k in FIELDS[:4]}
     traits = []
@@ -209,6 +219,7 @@ def card(request, pid):
         dict(
             p=p,
             back=back(request),
+            official=review_url if safe_url(review_url) else "",
             error=error,
             values=values, traits=traits, field=field, conflict=conflict, submitted=submitted,
             extras=[(k, v, submitted.get(k, p.details.get(k, ""))) for k, v in EXTRA.items()],

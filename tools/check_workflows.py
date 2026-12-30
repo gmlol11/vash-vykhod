@@ -26,6 +26,83 @@ class DeskCase(TestCase):
 
 
 class FeedCases(DeskCase):
+    def test_age_review_survives_repeat_feed_but_not_changed_rating(self):
+        from io import BytesIO
+        from curator.ticketland import sync_feed
+        from curator.eligibility import eligible, make_snapshot
+        from curator.profile import normalize_profile
+
+        review = dict(minimum=10, theatre=10, ticketland=6, event_id="12", venue_id="4")
+        self.p.details = {"age_review": review}
+        self.p.age_check, self.p.age = "Проверено", 10
+        self.p.published.update(age=10, age_note="Театр рекомендует с 10 лет.")
+        self.p.save()
+        SourceLink.objects.update(data={"venueId": 4})
+
+        def sync(rating):
+            feed = (f"<events><event><id>123</id><event_id>12</event_id><venue_id>4</venue_id>"
+                    f"<date>{self.show.start.isoformat()}</date><age>{rating}</age>"
+                    "<url>https://www.ticketland.ru/show/</url><tickets_count>9</tickets_count>"
+                    "</event></events>")
+            self.assertTrue(sync_feed(BytesIO(feed.encode()), timezone.now()).applied)
+            self.p.refresh_from_db()
+            return self.client.get("/api/afisha/").json()["items"][0]
+
+        item = sync(6)
+        self.assertEqual(self.p.age_check, "Проверено")
+        self.assertEqual(item["age"], 10)
+        self.assertEqual(item["age_note"], self.p.published["age_note"])
+        self.assertNotIn("age_review", item)
+        snapshot = make_snapshot(timezone.now())
+        for age, count in [(0, 0), (9, 0), (10, 1)]:
+            self.assertEqual(len(eligible(normalize_profile({"age": age}), snapshot).matches), count)
+        revision = self.p.revision
+        for rating in (12, 10, ""):
+            Production.objects.filter(pk=self.p.pk).update(age_check="Проверено", revision=revision)
+            item = sync(rating)
+            self.assertEqual(self.p.age_check, "Расхождение")
+            self.assertEqual(self.p.revision, revision + 1)
+            self.assertFalse(item["dates"])
+            self.assertIsNone(item["age"])
+            self.assertFalse(item.get("age_note"))
+
+    def test_zero_age_is_preserved_and_review_is_bound_to_source(self):
+        from curator.ticketland import age_conflict
+        link = self.p.link
+        link.data = {"venueId": 4}
+        self.p.age, self.p.age_check = 0, "Проверено"
+        self.p.published.update(age=0)
+        self.p.details["age_review"] = dict(minimum=0, theatre=0, ticketland=0, event_id="12", venue_id="4")
+        self.p.save()
+        self.assertFalse(age_conflict(link, 0))
+        self.assertEqual(self.client.get("/api/afisha/").json()["items"][0]["age"], 0)
+        link.event_id = "13"
+        self.assertTrue(age_conflict(link, 0))
+        link.event_id = "12"
+        link.data["venueId"] = 5
+        self.assertTrue(age_conflict(link, 0))
+        link.data["venueId"] = 4
+        self.p.details["age_review"].pop("theatre")
+        self.assertTrue(age_conflict(link, 0))
+        self.p.details = {}
+        self.assertTrue(age_conflict(link, 6))
+        self.assertFalse(age_conflict(link, None))
+
+    def test_schedule_evidence_stays_in_desk_and_bad_source_is_not_linked(self):
+        self.p.details = {"schedule_review": {
+            "checked": "30.12.2026", "summary": "У театра есть показ 31 января.",
+            "url": "javascript:alert(1)",
+        }}
+        self.p.save()
+        self.client.force_login(self.user)
+        card = self.client.get("/desk/catalog/garden/")
+        self.assertContains(card, "У театра есть показ 31 января.")
+        self.assertNotContains(card, "javascript:alert")
+        self.assertNotContains(self.client.get("/api/afisha/"), "schedule_review")
+        self.p.details["schedule_review"]["url"] = "https://example.org/show/"
+        self.p.save()
+        self.assertContains(self.client.get("/desk/catalog/garden/"), 'href="https://example.org/show/"')
+
     def test_detached_show_does_not_break_catalog(self):
         SourceLink.objects.filter(production=self.p).delete()
         self.assertEqual(self.client.get("/api/afisha/").json()["items"], [])
@@ -38,7 +115,7 @@ class FeedCases(DeskCase):
         from curator.program import choices
         snapshot = make_snapshot(timezone.now())
         first = snapshot.shows[0]
-        later = {**first, "id": "B", "work": 2, "start": (self.show.start + timedelta(days=2)).isoformat()}
+        later = {**first, "id": "B", "work": first["work"] + 1, "start": (self.show.start + timedelta(days=2)).isoformat()}
         changed = {**later, "id": "C"}
         new = {**later, "id": "D"}
         run = SimpleNamespace(snapshot={"shows": [first, later, {**changed, "start": first["start"]}]}, rules=None)
