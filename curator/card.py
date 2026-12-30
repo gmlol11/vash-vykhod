@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from .access import can, desk
 from .articles import safe_url
-from .catalog import back, number
+from .catalog import back, number, with_prep_status
 from .catalog_import import instant, source_show
 from .models import Change, Production, Show, SourceLink
 from .profile import INTERESTS, MOTIVES
@@ -202,7 +202,7 @@ def card(request, pid):
         except ValueError as exc:
             error = str(exc)
             field = getattr(exc, "field", "")
-    p = get_object_or_404(Production, pk=pid)
+    p = get_object_or_404(with_prep_status(Production.objects.select_related("theatre", "link", "work")), pk=pid)
     review_url = (p.details.get("age_review") or p.details.get("schedule_review") or {}).get("url")
     submitted = request.POST if error and request.POST.get("action") not in ("undo", "accept", "reject") else {}
     values = {k: submitted.get(k, getattr(p, k)) for k in FIELDS[:4]}

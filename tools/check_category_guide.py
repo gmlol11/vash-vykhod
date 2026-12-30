@@ -282,6 +282,7 @@ class GuideCase(DeskCase):
         self.assertEqual(select_catalog({"prep": "Опубликовано"}, now(), summary=True).count(), 1)
         self.p.refresh_from_db()
         self.assertEqual(self.p.prep_status, "Нет текста")
+        self.assertContains(self.client.get("/desk/catalog/garden/"), "Подготовка опубликована")
 
     @patch("curator.ranking.refresh_if_due")
     def test_poster_links_only_published_articles_and_keeps_closed_shows_closed(self, refresh):

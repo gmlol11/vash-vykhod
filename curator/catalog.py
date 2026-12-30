@@ -66,6 +66,16 @@ def show_filter(f, now):
     return q
 
 
+def with_prep_status(qs):
+    variants = ArticleVariant.objects.filter(production_id=OuterRef("pk"))
+    return qs.annotate(prep_display=Case(
+        When(Exists(variants.exclude(published={})) & Q(published__stage_preview=True, archived=False),
+             then=Value("Опубликовано")),
+        When(Exists(variants) & Q(prep_status="Нет текста"), then=Value("Черновик")),
+        default=F("prep_status"),
+    ))
+
+
 def select_catalog(filters, now, *, summary=False):
     f = filters
     qs = Production.objects.select_related("work", "theatre", "link").filter(
@@ -116,13 +126,7 @@ def select_catalog(filters, now, *, summary=False):
     if f.get("pub") == "no":
         qs = qs.filter(published={})
     if not summary or f.get("prep"):
-        variants = ArticleVariant.objects.filter(production_id=OuterRef("pk"))
-        qs = qs.annotate(prep_display=Case(
-            When(Exists(variants.exclude(published={})) & Q(published__stage_preview=True, archived=False),
-                 then=Value("Опубликовано")),
-            When(Exists(variants) & Q(prep_status="Нет текста"), then=Value("Черновик")),
-            default=F("prep_status"),
-        ))
+        qs = with_prep_status(qs)
     if f.get("prep"):
         qs = qs.filter(prep_display=f["prep"])
     if f.get("mark"):

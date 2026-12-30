@@ -1,19 +1,19 @@
 {% extends "base.html" %}{% block title %}{{ p.title }}{% endblock %}{% block content %}
 <a href="{{ back }}">← {% if "/desk/matrix/" in back %}В матрицу{% elif "/desk/shows/" in back %}К показам{% else %}К каталогу{% endif %}</a><p class="over">{{ p.theatre }}{% if p.stage %}, {{ p.stage }}{% endif %} · {{ p.pk }}</p><h1>{{ p.title }}</h1>
-<div class="row"><span class="pill">{% if p.published.stage_preview %}Тестовая публикация{% elif p.published %}Опубликовано{% else %}В работе{% endif %}</span><span class="pill">Ticketland · {{ p.link.status }}</span><span class="pill">{{ p.prep_status }}</span>
+<div class="row"><span class="pill">{% if p.published.stage_preview %}Тестовая публикация{% elif p.published %}Опубликовано{% else %}В работе{% endif %}</span><span class="pill">Ticketland · {{ p.link.status }}</span>
+<span class="pill">{% if p.prep_display == "Опубликовано" %}Подготовка опубликована{% else %}Подготовка · {{ p.prep_display }}{% endif %}</span>
 </div>{% include "project_tabs.html" with tab="card" %}
 {% if error %}<p role="alert" class="notice" id="card-error">{{ error }}
 {% if conflict %}<a href="{{ request.get_full_path }}" target="_blank" rel="noopener">Открыть актуальную версию в новой вкладке</a>{% endif %}</p>{% endif %}
 <div class="grid workspace-grid"><form id="card-form" data-protect method="post" class="panel stack" {% if field %}data-invalid="{{ field }}"{% endif %}{% if error %} data-unsaved{% endif %}>{% csrf_token %}<input type="hidden" name="revision" value="{{ submitted.revision|default:p.revision }}"><h2>О постановке</h2>
 <label>Название<input name="title" value="{{ values.title }}" required></label>
 <div class="grid"><label>Сцена<input name="stage" value="{{ values.stage }}"></label><label>Длительность, мин<input name="minutes" min="1" max="1440" value="{{ values.minutes|default_if_none:'' }}" type="number"></label><label>Возраст<input type="number" name="age" min="0" max="99" value="{{ values.age|default_if_none:'' }}"></label></div>
-<label><input name="resolve" type="checkbox" {% if submitted.resolve %}checked{% endif %}> Возраст сверен с театром</label>
 {% with review=p.details.age_review dates=p.details.schedule_review %}
 {% if review or dates %}
 <section class="notice" aria-label="Сверка с театром">
   {% if review %}
-    <strong>Возраст для подбора · {% if p.age_check == "Проверено" %}{{ review.minimum }}+{% else %}требуется повторная сверка{% endif %}</strong>
-    <p>На {{ review.checked }} у театра {{ review.theatre }}+, в Ticketland {{ review.ticketland }}+.</p>
+    <strong>{% if p.age_check == "Проверено" %}Для подбора {{ review.minimum }}+ · проверено {{ review.checked }}{% else %}Требуется повторная сверка возраста. Предыдущая проверка {{ review.checked }}.{% endif %}</strong>
+    <p>У театра {{ review.theatre }}+, в Ticketland {{ review.ticketland }}+.</p>
     {% if review.condition %}<p>{{ review.condition }}</p>{% endif %}
   {% endif %}
   {% if dates %}
@@ -25,6 +25,7 @@
 </section>
 {% endif %}
 {% endwith %}
+<label><input name="resolve" type="checkbox" {% if submitted.resolve %}checked{% endif %}> {% if p.age_check == "Проверено" %}Подтвердить новую сверку возраста{% else %}Возраст сверен с театром{% endif %}</label>
 {% for key,label,value in extras %}<label>{{ label }}{% if key == 'synopsis' or key == 'note' %}<textarea name="{{ key }}">{{ value }}</textarea>{% else %}<input name="{{ key }}" value="{{ value }}">{% endif %}</label>{% endfor %}
 <input type="hidden" name="traits" value="1">
 {% for key,label,tags in traits %}
