@@ -9,7 +9,7 @@
       <div>Доступно<strong>{{ budget.remaining|floatformat:2 }} ₽</strong><small>Расчёт по {{ budget.rate }} ₽ за $1</small></div>
     </div>
     <details class="article-bill"><summary>{{ model }} · {{ requests }} запросов · {{ budget.spent|floatformat:4 }} USD · Как считаем</summary>
-      <p>Ввод {{ meter.input }} токенов, из них из кэша {{ meter.cached }}, записано в кэш {{ meter.writes }}. Вывод {{ meter.output }} токенов. Веб-поисков {{ meter.searches }}. Редакторских правок через API {{ meter.edits }}. Запросов на подсказки {{ meter.guides }}.</p>
+      <p>Ввод {{ meter.input }} токенов, из них из кэша {{ meter.cached }}, записано в кэш {{ meter.writes }}. Вывод {{ meter.output }} токенов. Веб-поисков {{ meter.searches }}. Редакторских правок через API {{ meter.edits }}. Запросов на подсказки {{ meter.guides }}. На проверку фактов {{ meter.review|add:meter.proof }}.</p>
       <p>Включены запросы куратора и массовая генерация с момента подключения учёта. Резерв покрывает незавершённые запросы и ответы без данных о расходе. Итоговое списание зависит от курса оплаты. <a href="https://developers.openai.com/api/docs/pricing/" target="_blank" rel="noopener noreferrer">Тариф OpenAI ↗</a></p>
     </details>
   </section>
@@ -26,17 +26,31 @@
   <div class="row"><h2>Статьи <span class="count">{{ page.paginator.count }}</span></h2>
     <a href="?state=candidate">Сверить категорию · {{ counts.candidate }}</a>
     <a href="?state=check">Проверить текст или запрос · {{ counts.check }}</a>
+    {% if counts.reviewed %}
+      <a href="?state=reviewed">Вычитка · {{ counts.reviewed }}</a>
+      <a href="?state=decisions">Решения по категориям · {{ counts.decisions }}</a>
+      <a href="?state=questions">Вопросы к фактам · {{ counts.questions }}</a>
+    {% endif %}
   </div>
   {% if state == "candidate" %}<p class="notice">Для этих постановок не было подходящей оценки «Да». Категория предложена для проверки. Изменить оценки можно в матрице.</p>{% endif %}
   <div class="panel article-list">
   {% for row in page %}
     <article>
       <div><a href="/desk/prep/{{ row.pid }}/?variant={{ row.code }}&amp;back={{ request.get_full_path|urlencode }}#article-tools">{{ row.title }}</a><small>{{ row.theatre }}</small></div>
-      <div>{{ row.label }}{% if row.candidate %}<small>Сверить категорию</small>{% endif %}</div>
+      <div>{{ row.label }}{% if row.candidate %}<small>Сверить категорию</small>{% elif row.general %}<small>Без рекомендации по этой категории</small>{% endif %}</div>
       <div>{% if row.size %}{{ row.size }} зн. · {{ row.sources }} ист.{% elif row.running %}Генерируется{% else %}Без текста{% endif %}
         {% if row.size %}<small>{% if row.live %}<a class="reader-link" href="/visit/play/{{ row.pid }}/?category={{ row.code }}" target="_blank" rel="noopener">У зрителей ↗</a>{% endif %}{% if row.pending %}{% if row.live %} · {% endif %}{% if row.guide %}Черновик{% else %}Нужны подсказки{% endif %}{% endif %}</small>{% endif %}
         {% if row.flags %}<small><strong>{{ row.flags|join:" · " }}</strong></small>{% endif %}</div>
       <div>{{ row.cost|floatformat:2 }} ₽</div>
+      {% if row.review %}
+        <details class="review">
+          <summary>Вычитка {{ row.review.date|date:"d.m.Y" }}{% if row.review.decision %} · {{ row.review.decision }}{% endif %}{% if row.review.questions %} · Есть вопросы{% elif row.review.edits %} · Исправлено{% endif %}</summary>
+          {% if row.review.reason %}<p>{{ row.review.reason }}</p>{% endif %}
+          {% if row.review.edits %}<h3>Что изменили</h3><ul>{% for edit in row.review.edits %}<li>{{ edit }}</li>{% endfor %}</ul>{% endif %}
+          {% if row.review.questions %}<h3>Что уточнить</h3><ul>{% for item in row.review.questions %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+          {% if row.review.links %}<h3>Источники</h3><ul>{% for link in row.review.links %}<li><a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }} ↗</a></li>{% endfor %}</ul>{% endif %}
+        </details>
+      {% endif %}
     </article>
   {% empty %}<p>Статей по этим условиям пока нет. <a href="?">Показать все</a></p>{% endfor %}
   </div>

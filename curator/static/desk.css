@@ -326,14 +326,17 @@ table small {display: block; font-size: 13px; margin-top: 4px}
 .article-list article+article {border-top:1px solid var(--line)}
 .article-list article a {font-weight:600; font-size:17px}
 .article-list small {display:block; margin-top:3px}
-.article-list article>div:last-child {font-variant-numeric:tabular-nums; min-width:64px; text-align:right}
+.article-list .review {grid-column:1/-1; overflow-wrap:anywhere; max-width:76ch}
+.article-list .review summary {cursor:pointer; color:var(--muted)}
+.article-list .review li+li {margin-top:6px}
+.article-list article>div:last-of-type {font-variant-numeric:tabular-nums; min-width:64px; text-align:right}
 @media(max-width:1000px){
   .article-totals,.article-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:700px){
   .article-list article {grid-template-columns:1fr auto; gap:6px; align-items:start}
   .article-list article>div:first-child {grid-column:1; grid-row:1}
-  .article-list article>div:last-child {grid-column:2; grid-row:1}
+  .article-list article>div:last-of-type {grid-column:2; grid-row:1}
   .article-list article>div:nth-child(2),.article-list article>div:nth-child(3){grid-column:1/-1}
   .article-list article>div:nth-child(3){font-size:14px; color:var(--muted)}
 }

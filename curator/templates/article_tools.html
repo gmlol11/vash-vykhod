@@ -59,7 +59,7 @@
   <details id="article-charges"><summary>История расходов · {{ spent|floatformat:2 }} ₽ за спектакль</summary>
     {% for c in charges %}
     <div class="charge">
-      <div><strong>{{ c.label }}</strong> · {% if c.usage.guides %}Подсказки зрителю{% elif c.usage.edits %}Редактура{% elif c.batch %}Массовая генерация{% else %}Запрос куратора{% endif %}
+      <div><strong>{{ c.label }}</strong> · {% if c.usage.review %}Проверка фактов{% elif c.usage.proof %}Вычитка{% elif c.usage.guides %}Подсказки зрителю{% elif c.usage.edits %}Редактура{% elif c.batch %}Массовая генерация{% else %}Запрос куратора{% endif %}
         <small>{{ c.started|date:"d.m.Y H:i" }} · {{ c.status_label }} · {{ c.model }}</small></div>
       <div>{% if c.usage %}Веб-поиск · {{ c.usage.searches }}<small>Токены · ввод {{ c.usage.input }} · вывод {{ c.usage.output }}</small>{% endif %}</div>
       <div>{% if c.reserve %}Резерв {{ c.reserve|floatformat:2 }} ₽{% else %}{{ c.rub|floatformat:2 }} ₽<small>{{ c.cost_usd|floatformat:6 }} USD</small>{% endif %}</div>

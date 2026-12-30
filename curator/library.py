@@ -4,8 +4,8 @@ from django.core.paginator import Paginator
 from django.shortcuts import render
 
 from .access import desk
-from .articles import FORMATS, article_options
-from .models import ArticleVariant, Generation, Production
+from .articles import FORMATS, article_options, safe_url
+from .models import ArticleVariant, Change, Generation, Production
 from .usage import MODEL, RUB, budget
 
 
@@ -13,7 +13,8 @@ def plan(fallback=None):
     catalog = (Production.objects.filter(link__confirmed=True, archived=False)
                .exclude(published={}).select_related("theatre", "link")
                .prefetch_related("assessments").order_by("pk"))
-    saved = dict(ArticleVariant.objects.filter(basis="candidate").values_list("production_id", "category"))
+    saved = {pid: (code, basis) for pid, code, basis in ArticleVariant.objects.filter(
+        basis__in=("candidate", "general")).values_list("production_id", "category", "basis")}
     first, rest = [], []
     for p in catalog:
         options = article_options(p)
@@ -21,11 +22,15 @@ def plan(fallback=None):
             first.append((p, yes[0]["code"], "assigned"))
             rest.extend((p, item["code"], "assigned") for item in yes[1:])
             continue
+        previous, basis = saved.get(p.pk, (None, None))
+        if basis == "general":
+            first.append((p, previous, basis))
+            continue
         marks = {o["code"]: o["status"] for o in options["manual"]}
         # Prefer specific audience/format suggestions when several need review.
         order = ["mother_daughter", "catharsis", "avant", "couple", "parents", *FORMATS]
         candidate = next((c for c in order if marks.get(c) == "Проверить"), None)
-        code = candidate or saved.get(p.pk) or (fallback or {}).get(p.pk)
+        code = candidate or previous or (fallback or {}).get(p.pk)
         if code in marks and marks[code] != "Нет":
             first.append((p, code, "candidate"))
     return first + rest
@@ -45,6 +50,14 @@ def library(request):
         key = (item.production_id, item.category)
         saved[key] = item
         jobs.setdefault(key, (item.production, item.basis))
+    reviews = {}
+    for pid, at, report in Change.objects.filter(kind="article_review").order_by("pk").values_list(
+            "production_id", "at", "after"):
+        key = (pid, report["category"])
+        if key in saved and saved[key].updated <= at:
+            report["date"] = at
+            report["links"] = [s for s in report.get("links", []) if safe_url(s.get("url"))]
+            reviews[key] = report
     spent, meter, last = Counter(), Counter(), {}
     requests = Generation.objects.order_by("pk")
     for entry in requests:
@@ -61,6 +74,7 @@ def library(request):
         size = len(block.get("text", "").strip())
         sources = len(block.get("article", {}).get("sources", []))
         candidate = (v.basis if v else basis) == "candidate"
+        review = reviews.get(key, {})
         flags = []
         if v and not fmt.low <= size <= fmt.high:
             flags.append("Длина текста")
@@ -71,7 +85,8 @@ def library(request):
         live = bool(v and v.published)
         pending = bool(v and (not live or v.published["revision"] != v.revision or v.published["guide"] != v.guide))
         states = {"saved": bool(v), "missing": not v, "candidate": candidate, "check": bool(flags),
-                  "live": live, "pending": pending}
+                  "live": live, "pending": pending, "reviewed": bool(review),
+                  "decisions": bool(review.get("decision")), "questions": bool(review.get("questions"))}
         counts.update(states)
         title = p.published.get("title", p.title)
         if ((category and category != code) or (state and not states.get(state)) or
@@ -80,7 +95,8 @@ def library(request):
         rows.append(dict(pid=p.pk, title=title, theatre=p.theatre.name, label=fmt.label, code=code,
                          candidate=candidate, size=size, sources=sources, cost=spent[key] * RUB,
                          live=live, pending=pending, guide=bool(v and v.guide),
-                         flags=flags, running=last.get(key) == "running"))
+                         flags=flags, running=last.get(key) == "running", review=review,
+                         general=basis == "general"))
     rows.sort(key=lambda row: (row["title"].casefold(), row["theatre"], row["label"]))
     return render(request, "articles.html", dict(
         page=Paginator(rows, 30).get_page(page), query=params.urlencode(), q=q, state=state,
@@ -88,5 +104,7 @@ def library(request):
         requests=len(requests), counts=counts, target=target, covered=len(catalog & {pk for pk, _ in saved}),
         catalog=len(catalog), filters=[("saved", "Сохранены"), ("missing", "Без текста"),
                                        ("live", "У зрителей"), ("pending", "Ждут публикации"),
-                                       ("candidate", "Сверить категорию"), ("check", "Проверить текст или запрос")],
+                                       ("candidate", "Сверить категорию"), ("check", "Проверить текст или запрос"),
+                                       ("reviewed", "Вычитка"), ("decisions", "Решения по категориям"),
+                                       ("questions", "Вопросы к фактам")],
     ))

@@ -97,22 +97,27 @@ class PublicPrep:
 def category_prep(p, category, depth, *, pinned=False):
     if not p.published.get("stage_preview"):
         return None
-    snapshots = dict(p.articles.exclude(published={}).values_list("category", "published"))
+    snapshots = {code: data for code, data in
+                 p.articles.exclude(published={}).values_list("category", "published")}
     if not snapshots:
         return None
+    withheld = set(p.assessments.exclude(published={}).exclude(
+        published__status="Да").values_list("criterion_id", flat=True))
     title = p.published["title"]
     if not category and len(snapshots) == 1:
         category = next(iter(snapshots))
     if category not in snapshots:
         if category and not pinned:
             raise Http404
-        choices = [{"code": c, "label": FORMATS[c].label} for c in sorted(snapshots)]
+        choices = [{"code": c, "label": "К просмотру" if c in withheld else FORMATS[c].label}
+                   for c in sorted(snapshots)]
         return PublicPrep("unavailable" if category else "choose", None, [], [], title, choices=choices)
     snap = snapshots[category]
+    angle = "" if category in withheld else FORMATS[category].label
     guide = [{"label": label, "text": snap["guide"][key]} for key, label in FIELDS.items()]
     blocks = [] if depth == "short" else [{"label": BLOCKS["article"], "text": snap["text"]}]
     return PublicPrep("ready", snap["revision"], blocks, [], title, True,
-                      category, FORMATS[category].label, guide)
+                      category, angle, guide)
 
 
 def read_prep(show_id, depth, interests, category="", *, pinned=False):

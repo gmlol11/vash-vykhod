@@ -147,6 +147,47 @@ class GuideCase(DeskCase):
             program.save()
             self.assertEqual(self.client.get(url).json()["category"], code)
 
+    def test_unconfirmed_angle_keeps_the_article_and_leaves_no_new_generation_job(self):
+        from curator.library import plan
+        from curator.models import Assessment
+        self.mark("parents")
+        self.mark("avant")
+        Assessment.objects.filter(criterion_id="parents").update(published={"status": "Нет"})
+        Assessment.objects.filter(criterion_id="avant").update(proposed="Проверить")
+        self.a.basis = "general"
+        self.a.guide = notes()
+        self.a.save()
+        call_command("prepare_guides", publish=True, apply=True)
+        self.assertEqual(plan(), [(self.p, "parents", "general")])
+        for suffix in ("", "?category=parents"):
+            result = self.client.get("/api/plays/garden/prep/" + suffix).json()
+            self.assertEqual(result["category_label"], "")
+            self.assertEqual(len(result["guide"]), 4)
+        self.assertEqual(self.client.get("/api/plays/garden/prep/?category=avant").status_code, 404)
+        Assessment.objects.filter(criterion_id="parents").update(published={"status": "Да"})
+        self.assertTrue(self.client.get("/api/plays/garden/prep/").json()["category_label"])
+
+    def test_review_is_private_specific_to_the_saved_version_and_filterable(self):
+        from curator.models import Change
+        self.publish_both()
+        Change.objects.create(production=self.p, kind="article_review", after={
+            "category": "parents", "decision": "Да", "reason": "Семейный разговор",
+            "questions": ["Сверить состав"], "edits": ["Уточнили год"],
+            "links": [{"title": "Афиша", "url": "https://example.org/cast"},
+                      {"title": "Нельзя", "url": "javascript:alert(1)"}],
+        })
+        for state in ("decisions", "questions", "reviewed"):
+            r = self.client.get("/desk/articles/", {"state": state})
+            self.assertEqual(r.context["page"].paginator.count, 1)
+            for text in ("Семейный разговор", "Сверить состав", "Уточнили год", "https://example.org/cast"):
+                self.assertContains(r, text)
+            self.assertNotContains(r, "javascript:alert")
+        self.assertNotContains(self.client.get("/api/plays/garden/prep/?category=parents"),
+                               "example.org/cast")
+        self.a.guide = notes("окно")
+        self.a.save()
+        self.assertNotContains(self.client.get("/desk/articles/"), "Семейный разговор")
+
     def test_only_public_versions_visible_without_show(self):
         self.publish_both()
         self.assertEqual(self.client.get("/visit/play/garden/?category=classic").status_code, 200)
