@@ -1,5 +1,20 @@
-<form method="post" class="panel stack">{% csrf_token %}<h2>Правила · версия {{ live.pk }}</h2>
-{% if run %}<input type="hidden" name="run" value="{{ run.pk }}">{% endif %}
-<div class="grid"><label>Группа<input type="number" min="0" max="10" name="group" value="{{ weights.group|default_if_none:live.weights.group|default:live.weights.group }}"></label><label>Мотив<input type="number" min="0" max="10" name="motive" value="{{ live.weights.motive }}"></label><label>Интерес<input type="number" min="0" max="10" name="interest" value="{{ live.weights.interest }}"></label></div>
-<div class="row">{% if run %}<button>Сравнить на этом запросе</button>{% endif %}{% if publisher %}<button name="action" value="publish" class="light">Опубликовать веса</button>{% endif %}</div>
-{% if publisher %}<details><summary>Предыдущие версии</summary><select name="version" aria-label="Версия правил">{% for v in versions %}<option value="{{ v.pk }}">№ {{ v.pk }} · {{ v.at }} · {{ v.weights.group }} / {{ v.weights.motive }} / {{ v.weights.interest }}</option>{% endfor %}</select><button name="action" value="rollback">Вернуть версию</button></details>{% endif %}</form>
+<form method="post" class="panel stack" id="rules" action="/desk/recommendations/{% if run %}#result{% endif %}">
+  {% csrf_token %}
+  <h2>Правила · версия {{ live.pk }}</h2>
+  <input type="hidden" name="base" value="{{ live.pk }}">
+  {% if run %}<input type="hidden" name="run" value="{{ run.pk }}">{% endif %}
+  <small>Баллы за каждое совпадение, от 0 до 10. Ноль отключает вклад в оценку.</small>
+  <div class="grid weights">
+    <label>Группа<input type="number" min="0" max="10" required name="group" value="{{ weights.group }}"></label>
+    <label>Мотив<input type="number" min="0" max="10" required name="motive" value="{{ weights.motive }}"></label>
+    <label>Интерес<input type="number" min="0" max="10" required name="interest" value="{{ weights.interest }}"></label>
+  </div>
+  <div class="row">
+    {% if run %}<button>Сравнить на этом запросе</button>{% else %}<small>Сначала проверьте профиль или повторите запрос, чтобы сравнить веса.</small>{% endif %}
+    {% if publisher %}<button name="action" value="publish" class="light" data-confirm="Изменить веса подбора для всех зрителей стенда?">Опубликовать веса</button>{% endif %}
+  </div>
+  {% if publisher and versions %}<details><summary>Предыдущие версии</summary>
+    <label>Версия и веса<select name="version">{% for v in versions %}<option value="{{ v.pk }}">№ {{ v.pk }} · {{ v.created|date:"d.m.Y H:i" }} · {{ v.weights.group }} / {{ v.weights.motive }} / {{ v.weights.interest }}</option>{% endfor %}</select></label>
+    <button class="light" name="action" value="rollback" data-confirm="Применить веса выбранной версии для всех зрителей стенда?">Вернуть версию</button>
+  </details>{% endif %}
+</form>

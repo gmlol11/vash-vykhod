@@ -1,0 +1,19 @@
+<section class="replay-list">
+  <h3>{{ heading }}</h3>
+  <p class="over">Группа {{ weights.group }} · мотив {{ weights.motive }} · интерес {{ weights.interest }}</p>
+  {% for r in results %}
+  <article>
+    <div class="row"><a href="/desk/catalog/{{ r.item.pid }}/?back={{ back|urlencode }}"><b>{{ forloop.counter }}. {{ r.item.title }}</b></a><span class="pill">Баллы · {{ r.score }}</span></div>
+    <small>{{ r.item.theatre }} · {{ r.start|date:"d.m.Y H:i" }}{% if r.date.low != None %} · от {{ r.date.low|floatformat:"-2g" }}&nbsp;₽{% endif %}</small>
+    <p>{{ r.date.reason|default:"Подходит по основным условиям" }}</p>
+    {% if r.date.category_label %}<a href="/desk/prep/{{ r.item.pid }}/?variant={{ r.date.category }}&amp;back={{ back|urlencode }}#article-tools">Подготовка · {{ r.date.category_label }}</a>{% endif %}
+    {% if r.evidence %}<details><summary>Почему выбрали</summary>
+      {% for e in r.evidence %}
+        <p><b>{{ e.label }} · +{{ e.points }}</b>{% if e.preliminary %} · предварительная оценка{% endif %}
+        {% if e.reason %}<br>{{ e.reason }}{% endif %}
+        {% if e.link %}<br><a href="{{ e.source }}" target="_blank" rel="noopener noreferrer">Источник ↗</a>{% elif e.source %}<br>{{ e.source }}{% endif %}</p>
+      {% endfor %}
+    </details>{% endif %}
+  </article>
+  {% empty %}<p>{{ explanation|default:"Нет подходящих показов" }}</p>{% endfor %}
+</section>

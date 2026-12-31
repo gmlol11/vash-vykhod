@@ -1,21 +1,70 @@
 {% extends "base.html" %}{% block title %}Подбор{% endblock %}{% block content %}
 <h1>Рекомендации</h1>
-<div class="stack"><div class="grid"><form id="scenario" method="post" action="#result" class="panel stack">{% csrf_token %}
-<h2>Контрольный профиль</h2><label>Сценарий<select name="profile"><option value="A" {% if request.POST.profile == "A" %}selected{% endif %}>А · С мамой, классика и эмоции</option><option value="B" {% if request.POST.profile == "B" %}selected{% endif %}>Б · Эксперимент и сценография</option><option value="manual" {% if request.POST.profile == "manual" %}selected{% endif %}>Свои условия ниже</option></select></label><small>Профили А и Б · 14 дней, два зрителя, 10 000 ₽ на двоих</small>
-<details {% if request.POST.profile == "manual" %}open{% endif %}><summary>Свои условия</summary><div class="grid">
-<label>Трактовка<select name="register"><option></option><option value="classic" {% if request.POST.register == "classic" %}selected{% endif %}>Классика</option><option value="modern" {% if request.POST.register == "modern" %}selected{% endif %}>Авангард</option></select></label>
-<label>Компания<select name="company"><option></option><option value="couple" {% if request.POST.company == "couple" %}selected{% endif %}>Пара</option><option value="friends" {% if request.POST.company == "friends" %}selected{% endif %}>Подруги</option><option value="parents" {% if request.POST.company == "parents" %}selected{% endif %}>Родители</option><option value="mother_daughter" {% if request.POST.company == "mother_daughter" %}selected{% endif %}>Мама и дочь</option></select></label>
-<label>Интерес<select name="interests"><option></option><option value="acting" {% if request.POST.interests == "acting" %}selected{% endif %}>Актёры</option><option value="space" {% if request.POST.interests == "space" %}selected{% endif %}>Сцена</option><option value="music" {% if request.POST.interests == "music" %}selected{% endif %}>Музыка</option></select></label>
-<label>Мотив<select name="motives"><option></option><option value="feel" {% if request.POST.motives == "feel" %}selected{% endif %}>Эмоции</option><option value="discuss" {% if request.POST.motives == "discuss" %}selected{% endif %}>Обсудить</option><option value="understand" {% if request.POST.motives == "understand" %}selected{% endif %}>Понять</option></select></label>
-<label>Начало<input type="date" name="start"  value="{{ request.POST.start }}"></label><label>Конец<input type="date" name="end"  value="{{ request.POST.end }}"></label>
-<label>Зрители<input type="number" name="seats" min="1" max="50" value="{{ request.POST.seats|default:"1" }}"></label><label>Возраст<input type="number" name="age" min="0" max="99" value="{{ request.POST.age }}"></label><label>Минуты<input type="number" name="minutes" min="1" max="1440" value="{{ request.POST.minutes }}"></label>
-<label>Сумма<input type="number" name="budget_rub" min="1" max="10000000" value="{{ request.POST.budget_rub }}"></label><label>Бюджет<select name="budget_unit"><option value="party" {% if request.POST.budget_unit == "party" %}selected{% endif %}>На всех</option><option value="ticket" {% if request.POST.budget_unit == "ticket" %}selected{% endif %}>На билет</option></select></label></div></details><button>Проверить подбор</button></form>
+{% if error %}<p id="result" class="notice" role="alert">{{ error }}</p>{% endif %}
+<div class="stack"><div class="grid"><form id="scenario" method="post" action="/desk/recommendations/#result" class="panel stack">{% csrf_token %}
+<h2>Контрольный профиль</h2>
+<label>Сценарий<select name="profile">
+  <option value="A">А · С мамой, классика и эмоции</option>
+  <option value="B"{% if values.profile == "B" %} selected{% endif %}>Б · Авангард и сценография</option>
+  <option value="manual"{% if values.profile == "manual" %} selected{% endif %}>Свои условия</option>
+</select></label>
+<small>Профили А и Б · 14 дней, два зрителя, 10 000 ₽ на двоих</small>
+<details {% if values.profile == "manual" and not run %}open{% endif %}><summary>Условия подбора</summary>
+<div class="grid">
+  <label>Трактовка<select name="register"><option value="">Любая</option>
+    <option value="classic"{% if values.register == "classic" %} selected{% endif %}>Классика</option>
+    <option value="modern"{% if values.register == "modern" %} selected{% endif %}>Авангард</option>
+  </select></label>
+  <label>Компания<select name="company"><option value="">Любая</option>
+    <option value="couple"{% if values.company == "couple" %} selected{% endif %}>Пара</option>
+    <option value="friends"{% if values.company == "friends" %} selected{% endif %}>Подруги</option>
+    <option value="parents"{% if values.company == "parents" %} selected{% endif %}>Родители</option>
+    <option value="mother_daughter"{% if values.company == "mother_daughter" %} selected{% endif %}>Мама и дочь</option>
+    <option value="family"{% if values.company == "family" %} selected{% endif %}>Семья с детьми</option>
+  </select></label>
+  <label>С даты<input type="date" name="start" value="{{ values.start }}"></label>
+  <label>По дату<input type="date" name="end" value="{{ values.end }}"></label>
+  <label>Зрители<input type="number" name="seats" min="1" max="50" value="{{ values.seats|default:'1' }}"></label>
+  <label>Возраст младшего<input type="number" name="age" min="0" max="99" value="{{ values.age|default_if_none:'' }}"></label>
+  <label>Сумма, ₽<input type="number" name="budget_rub" min="1" max="10000000" value="{{ values.budget_rub|default_if_none:'' }}"></label>
+  <label>Бюджет<select name="budget_unit"><option value="party">На всех</option><option value="ticket"{% if values.budget_unit == "ticket" %} selected{% endif %}>На билет</option></select></label>
+  <label>Длительность до, мин<input type="number" name="minutes" min="1" max="1440" value="{{ values.minutes|default_if_none:'' }}"></label>
+</div>
+<fieldset class="traits"><legend>Интересы</legend>{% for k,v in interests.items %}<label><input type="checkbox" name="interests" value="{{ k }}" {% if k in values.interests %}checked{% endif %}>{{ v }}</label>{% endfor %}</fieldset>
+<fieldset class="traits"><legend>Мотивы</legend>{% for k,v in motives.items %}<label><input type="checkbox" name="motives" value="{{ k }}" {% if k in values.motives %}checked{% endif %}>{{ v }}</label>{% endfor %}</fieldset>
+</details><button name="action" value="preview">Проверить подбор</button></form>
 {% include "rules.html" %}</div>
-{% if run %}<section class="panel" id="result"><div class="over">Снимок · {{ run.at }} · правила № {{ run.rules_id }}</div>
-<h2>Результат подбора</h2><div class="row"><span>Постановок <b>{{ total }}</b></span><span>Показов <b>{{ shows }}</b></span><span>Подходят <b>{{ eligible }}</b></span><span>Предложений <b>{{ rows|length }}</b></span></div>
-<p>{% if same %}Повтор совпал с исходной выдачей{% else %}Обнаружено расхождение с исходной выдачей{% endif %}</p>
-<div class="grid"><div><h2>Исходный подбор</h2>
-{% for r in rows %}<article><a href="/desk/catalog/{{ r.item.pid }}/">{{ r.item.title }}</a> · {{ r.score }} балл. <br>{{ r.date.start }} · {{ r.date.reason }}{% for e in r.evidence %}<p>{{ e.reason }} · {{ e.source }}</p>{% endfor %}</article>{% empty %}Нет подходящих показов{% endfor %}</div>
-<div><h2>С новыми весами</h2>{% for r in trial %}<p>{{ r.item.title }} · {{ r.score }} балл. · {{ r.date.reason }}</p>{% empty %}Нет подходящих показов{% endfor %}</div></div>
-<details><summary>Причины исключения · {{ rejected|length }}</summary>{% for pid,title,start,reason in rejected %}<p><a href="/desk/catalog/{{ pid }}/">{{ title }}</a> {{ start }} · {{ reason }}</p>{% endfor %}</details></section>{% endif %}
-<section class="panel"><h2>Последние запросы</h2>{% for r in runs %}<a class="bar" href="?run={{ r.pk }}#result">{{ r.at }} · {% if r.preview %}Предпросмотр{% else %}Зритель{% endif %} · версия {{ r.rules_id }} <span>Повторить ↗</span></a>{% empty %}Запросов пока нет{% endfor %}</section></div>{% endblock %}
+{% if run %}
+<section class="panel" id="result">
+  <div class="over">Снимок {{ run.at|date:"d.m.Y H:i:s" }} мск · правила № {{ run.rules_id }} · {% if run.preview %}проверка куратора{% else %}запрос зрителя{% endif %}</div>
+  <h2>Результат подбора</h2>
+  <p>{% if summary %}{{ summary }} · {% endif %}зрителей {{ run.profile.seats }}{% if run.profile.budget_rub %} · {{ run.profile.budget_rub|floatformat:"-2g" }}&nbsp;₽ {% if run.profile.budget_unit == "party" %}на всех{% else %}на билет{% endif %}{% endif %}{% if run.profile.age != None %} · младшему {{ run.profile.age }} лет{% endif %}</p>
+  <div class="row"><span>Постановок <b>{{ total }}</b></span><span>Показов в снимке <b>{{ shows }}</b></span><span>Подходящих показов <b>{{ eligible }}</b></span><span>Предложений <b>{{ rows|length }}</b></span><a href="#excluded">Исключено · {{ excluded }}</a></div>
+  <p class="notice">{% if same %}Повтор совпал с исходной выдачей{% else %}Расчёт по сохранённым правилам отличается от исходной выдачи{% endif %} · <a href="#rules">Изменить веса для сравнения</a></p>
+  <div class="grid">
+    {% include "replay_items.html" with heading="Исходный подбор" results=rows weights=run.rules.weights explanation=run.result.message %}
+    {% if comparing %}{% include "replay_items.html" with heading="Сравнение весов" results=trial explanation=trial_message %}{% endif %}
+  </div>
+</section>
+<section class="panel" id="excluded">
+  <h2>Причины исключения <span class="count">{{ rejected.paginator.count }}</span></h2>
+  <form class="row period" action="/desk/recommendations/#excluded" role="search" aria-label="Поиск исключений">
+    <input type="hidden" name="run" value="{{ run.pk }}">
+    {% for k,v in weights.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <label>Спектакль или театр<input type="search" name="q" value="{{ request.GET.q }}" placeholder="Название или ID"></label>
+    <label>Причина<select name="cause"><option value="">Все причины</option>{% for code,label,n in causes %}<option value="{{ code }}"{% if code == request.GET.cause %} selected{% endif %}>{{ label }} · {{ n }}</option>{% endfor %}</select></label>
+    <button>Найти</button><a href="{{ back|cut:'#result' }}#excluded">Сбросить</a>
+  </form>
+  <p class="over">Сначала идут будущие показы на момент запроса, затем прошедшие. У одного показа может быть несколько причин.</p>
+  {% for pid,title,start,reason,theatre in rejected %}
+    <div class="rejection"><div><a href="/desk/catalog/{{ pid }}/?back={{ excluded_back|urlencode }}">{{ title }}</a><small>{{ theatre }} · {{ pid }}</small></div><time>{{ start|date:"d.m.Y H:i" }}</time><span>{{ reason }}</span></div>
+  {% empty %}<p>Исключённых показов по этим условиям нет.</p>{% endfor %}
+  {% include "page_nav.html" with page=rejected suffix="#excluded" %}
+</section>
+{% endif %}
+<section class="panel" id="recent-runs"><h2>Последние запросы</h2>
+  {% for r in runs %}<a class="bar" href="?run={{ r.pk }}#result">
+    <span><b>{% if r.preview %}Проверка куратора{% else %}Зритель{% endif %} · {{ r.at|date:"d.m.Y H:i:s" }}</b>
+      <small>{{ r.summary|default:"Без предпочтений" }} · зрителей {{ r.profile.seats }} · правила № {{ r.rules_id }}</small></span><span>Повторить ↗</span>
+  </a>{% empty %}<p>Пока нет запросов. Начните с контрольного профиля.</p>{% endfor %}
+</section></div>{% endblock %}

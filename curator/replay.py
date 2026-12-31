@@ -1,16 +1,22 @@
-from datetime import timedelta
+from collections import Counter
+from datetime import datetime, timedelta
+from urllib.parse import urlencode
 
-from django.core.exceptions import PermissionDenied
-from django.http import HttpResponseBadRequest
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from .access import can, desk
+from .articles import safe_url
+from .criteria import CODES
 from .eligibility import Snapshot, make_snapshot
 from .metrics import LABELS
 from .models import RuleVersion, Run
-from .profile import Profile, normalize_profile
-from .ranking import REASONS, current_rules, recommend, record_run
+from .profile import INTERESTS, MOTIVES, Profile, normalize_profile
+from .ranking import current_rules, recommend, record_run
 
 
 def replay(run_id, draft_rules=None):
@@ -22,49 +28,89 @@ def replay(run_id, draft_rules=None):
     )
 
 
-def details(result):
-    for item in result.public_items:
-        sid = item["dates"][0]["id"]
-        row = result.details[sid]
-        yield dict(
-            item=item,
-            score=row["score"],
-            date=item["dates"][0],
-            why=[
-                REASONS.get(k, "Интерес" if k == "interest" else "Мотив")
-                for k in row["why"]
-            ],
-            evidence=row["evidence"].values(),
-        )
+def details(items, scores, weights):
+    for item in items:
+        date = item["dates"][0]
+        row = scores[date["id"]]
+        evidence = []
+        for key in row["why"]:
+            fact = row["evidence"].get(key, {})
+            source = fact.get("source", "")
+            evidence.append(dict(label=CODES.get(key, "Интерес" if key == "interest" else "Мотив"),
+                                 points=weights[key if key in ("interest", "motive") else "group"],
+                                 reason=fact.get("reason"), preliminary=fact.get("preview"),
+                                 source=source, link=safe_url(source)))
+        yield dict(item=item, score=row["score"], date=date, start=datetime.fromisoformat(date["start"]),
+                   evidence=evidence)
+
+
+def describe(profile):
+    tags = [CODES.get(profile.get("company"), "")]
+    for key, names in (("signals", CODES), ("motives", MOTIVES), ("interests", INTERESTS)):
+        tags.extend(names.get(v, "") for v in profile.get(key, []))
+    return " · ".join(filter(None, tags))
+
+
+def exclusions(run, query):
+    errors = run.result["excluded"]
+    counts = Counter(k for codes in errors.values() for k in codes)
+    reason, q = query.get("cause"), query.get("q", "").strip().casefold().replace("ё", "е")
+    rows = []
+    for s in run.snapshot["shows"]:
+        codes = errors.get(s["id"])
+        if not codes or (reason and reason not in codes):
+            continue
+        if q and q not in f"{s['pid']} {s['title']} {s['theatre']}".casefold().replace("ё", "е"):
+            continue
+        rows.append((s["pid"], s["title"] or s["pid"], datetime.fromisoformat(s["start"]),
+                     ", ".join(LABELS.get(k, k) for k in codes), s["theatre"]))
+    at = datetime.fromisoformat(run.snapshot["at"])
+    rows.sort(key=lambda row: (row[2] <= at, row[2]))
+    return Paginator(rows, 20).get_page(query.get("page")), [
+        (k, LABELS.get(k, k), n) for k, n in counts.most_common()]
 
 
 @desk()
 def panel(request):
     live = current_rules()
     f = request.POST
-    run_id = f.get("run") or request.GET.get("run")
+    run_id = f.get("run") if request.method == "POST" else request.GET.get("run")
+    source = f if request.method == "POST" else request.GET
     context = dict(
         live=live,
-        versions=RuleVersion.objects.order_by("-pk")[:20],
+        weights=live.weights,
+        values={**f.dict(), "motives": f.getlist("motives"), "interests": f.getlist("interests")},
+        versions=RuleVersion.objects.exclude(pk=live.pk).order_by("-pk")[:20],
+        interests=INTERESTS, motives=MOTIVES,
         publisher=can(request.user, "publish"),
-        runs=Run.objects.select_related("rules")
-        .defer("snapshot", "result")
+        runs=Run.objects.only("pk", "at", "preview", "profile", "rules_id")
         .order_by("-at")[:30],
     )
+    for recent in context["runs"]:
+        recent.summary = describe(recent.profile)
     try:
-        weights = {k: int(f.get(k, v)) for k, v in live.weights.items()}
+        weights = {k: int(source.get(k, v)) for k, v in live.weights.items()}
+        context["weights"] = weights
         if not all(0 <= w <= 10 for w in weights.values()):
             raise ValueError("Вес должен быть от 0 до 10")
         if f.get("action") in ("publish", "rollback"):
             if not can(request.user, "publish"):
                 raise PermissionDenied
             if f["action"] == "rollback":
-                weights = get_object_or_404(RuleVersion, pk=int(f["version"])).weights
-            RuleVersion.objects.create(weights=weights, actor=request.user)
+                weights = get_object_or_404(RuleVersion, pk=int(f.get("version", ""))).weights
+            with transaction.atomic():
+                RuleVersion.objects.select_for_update().get(pk=live.pk)
+                if f.get("base", str(live.pk)) != str(current_rules().pk):
+                    context["error"] = "Уже опубликована другая версия. Обновите страницу перед сохранением."
+                    return render(request, "replay.html", context, status=409)
+                updated = RuleVersion.objects.create(weights=weights, actor=request.user)
+            messages.success(request, f"Действует версия правил № {updated.pk}.")
             return redirect(request.path)
         if run_id:
-            run = get_object_or_404(Run, pk=run_id)
-            original = replay(run_id)
+            run = get_object_or_404(Run.objects.select_related("rules"), pk=run_id)
+            if not run.snapshot:
+                raise ValueError("Снимок удалён. Точный повтор недоступен.")
+            original = recommend(Profile(**run.profile), Snapshot(**run.snapshot), run.rules)
         elif request.method == "POST":
             now = timezone.now()
             payload = {
@@ -80,39 +126,46 @@ def panel(request):
             elif f.get("profile") == "B":
                 payload.update(register="modern", interests=["space"])
             else:
-                payload = {
-                    **f.dict(),
-                    "motives": f.getlist("motives"),
-                    "interests": f.getlist("interests"),
-                }
+                payload = context["values"]
             profile = normalize_profile(payload)
             snapshot = make_snapshot(now)
             original = recommend(profile, snapshot, live)
             run_id = record_run(original, profile, snapshot, live, True)
+            if f.get("action") == "preview":
+                return redirect(f"{request.path}?run={run_id}#result")
             run = Run.objects.get(pk=run_id)
         if run_id:
-            trial = replay(run_id, RuleVersion(weights=weights))
-            rejected = [
-                (
-                    s["pid"],
-                    s["title"] or s["pid"],
-                    s["start"],
-                    ", ".join(LABELS[k] for k in original.excluded[s["id"]]),
-                )
-                for s in run.snapshot["shows"]
-                if s["id"] in original.excluded
-            ]
+            if not f.get("profile"):
+                signals = run.profile.get("signals", [])
+                register = "classic" if "classic" in signals else "modern" if "avant" in signals else ""
+                context["values"] = {**run.profile, "register": register, "profile": "manual"}
+            trial = original if weights == run.rules.weights else recommend(
+                Profile(**run.profile), Snapshot(**run.snapshot), RuleVersion(weights=weights)
+            )
+            rejected, causes = exclusions(run, request.GET)
+            filters = dict(run=run.pk, **weights)
+            history = urlencode(filters)
+            filters.update({k: request.GET[k] for k in ("q", "cause") if request.GET.get(k)})
+            same = original.public_items == run.result["public_items"]
             context.update(
                 run=run,
-                rows=list(details(original)),
-                trial=list(details(trial)),
+                summary=describe(run.profile),
+                rows=list(details(run.result["public_items"], run.result["details"], run.rules.weights)),
+                trial=list(details(trial.public_items, trial.details, weights)),
+                trial_message=trial.message,
+                back=request.path + "?" + history + "#result",
+                excluded_back=request.path + "?" + urlencode({**filters, "page": rejected.number}) + "#excluded",
+                causes=causes, excluded=len(run.result["excluded"]), query=urlencode(filters),
                 weights=weights,
                 rejected=rejected,
                 total=run.snapshot["total"],
                 shows=len(run.snapshot["shows"]),
-                eligible=len(original.details),
-                same=original.public_items == run.result["public_items"],
+                eligible=len(run.result["details"]),
+                same=same,
+                comparing=trial is not original or not same,
             )
-    except (ValueError, TypeError) as exc:
-        return HttpResponseBadRequest(str(exc))
+    except (ValidationError, ValueError, TypeError) as exc:
+        context["error"] = (str(exc) if isinstance(exc, ValueError) and "А" <= str(exc)[:1] <= "Я"
+                            else "Не удалось выполнить запрос. Проверьте даты, числа и ссылку на подбор.")
+        return render(request, "replay.html", context, status=400)
     return render(request, "replay.html", context)
