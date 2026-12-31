@@ -26,6 +26,70 @@ class DeskCase(TestCase):
 
 
 class FeedCases(DeskCase):
+    def test_ticketland_seat_check_is_a_link_only_not_a_performance(self):
+        self.p.published["stage_preview"] = True
+        self.p.link.data = {"venueId": "11", "url": "https://www.ticketland.ru/teatry/test/garden"}
+        self.p.link.save()
+        self.show.active = False
+        self.show.save()
+        start = timezone.localtime(self.show.start)
+        check = {"start": start.isoformat(), "performance": "9876", "checked": timezone.now().isoformat(),
+                 "low": 800, "high": 1000, "adjacent": 2}
+        self.p.details = {"schedule_review": {
+            "event_id": "12", "venue_id": "11", "checks": [check], "summary": "Для куратора",
+        }}
+        self.p.save()
+
+        def catalog():
+            return self.client.get("/api/afisha/").json()["items"][0]
+
+        def suggested(**profile):
+            return self.client.post("/api/recommendations/", profile, content_type="application/json").json()
+
+        item = catalog()
+        self.assertEqual(item["dates"], [])
+        self.assertNotIn("Для куратора", str(item))
+        link = item["checks"][0]
+        self.assertEqual(link["url"], f"https://www.ticketland.ru/teatry/test/garden/t_{start:%Y%m%d_%H%M}_p_9876/")
+        self.assertNotIn("id", link)
+        self.assertNotIn("tickets", link)
+        two = suggested(seats=2)
+        self.assertFalse(two["items"])
+        self.assertEqual(two["check_items"][0]["checks"][0]["url"], link["url"])
+        for profile in ({"seats": 3}, {"age": 10}, {"minutes": 80}, {"catalog_pids": ["garden"]},
+                        {"seats": 2, "budget_rub": 1900, "budget_unit": "party"},
+                        {"seen_work_ids": [self.p.work_id]}, {"start": (start.date() + timedelta(days=1)).isoformat()}):
+            self.assertFalse(suggested(**profile).get("check_items"), profile)
+        self.show.active = True
+        self.show.save()
+        self.assertTrue(catalog()["dates"])
+        self.assertNotIn("checks", catalog())
+        self.show.active = False
+        self.show.save()
+        for change in ({"checked": (timezone.now() - timedelta(days=2)).isoformat()},
+                       {"start": timezone.now().isoformat()}, {"performance": "../"}, {"adjacent": 0}):
+            self.p.details["schedule_review"]["checks"] = [{**check, **change}]
+            self.p.save()
+            self.assertNotIn("checks", catalog())
+        self.p.details["schedule_review"]["checks"] = [check]
+        self.p.save()
+        self.p.age_check = "Расхождение"
+        self.p.save()
+        self.assertNotIn("checks", catalog())
+        self.p.age_check = "Проверено"
+        self.p.published["stage_preview"] = False
+        self.p.save()
+        self.assertNotIn("checks", catalog())
+        self.p.published["stage_preview"] = True
+        self.p.save()
+        self.p.link.event_id = "13"
+        self.p.link.save()
+        self.assertNotIn("checks", catalog())
+        self.p.link.event_id = "12"
+        self.p.link.data["url"] = "https://www.ticketland.ru.evil.example/show"
+        self.p.link.save()
+        self.assertNotIn("checks", catalog())
+
     def test_age_review_survives_repeat_feed_but_not_changed_rating(self):
         from io import BytesIO
         from curator.ticketland import sync_feed

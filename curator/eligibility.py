@@ -99,6 +99,11 @@ def reasons(p, s, at):
         errors.append("stale")
     if s["age_conflict"]:
         errors.append("age_conflict")
+    return errors + profile_errors(p, s)
+
+
+def profile_errors(p, s):
+    errors = []
     if s["work"] in p.seen_work_ids:
         errors.append("seen")
     if (s["tickets"] or 0) < p.seats:

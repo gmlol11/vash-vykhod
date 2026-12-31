@@ -19,7 +19,17 @@
   {% if dates %}
     <strong>Афиша театра на {{ dates.checked }}</strong>
     <p>{{ dates.summary }}</p>
-    <p>В партнёрской выгрузке на момент сверки доступных показов не было.</p>
+    {% if dates.results %}
+      <details>
+        <summary>Билеты по датам · {{ dates.results|length }}</summary>
+        {% for result in dates.results %}
+          <p><b>{{ result.date }}</b><br>{{ result.seller }}<br>{{ result.box }}</p>
+        {% endfor %}
+      </details>
+      <p>{{ dates.feed_summary }}</p>
+    {% else %}
+      <p>В партнёрской выгрузке на момент сверки доступных показов не было.</p>
+    {% endif %}
   {% endif %}
   {% if official %}<a href="{{ official }}" target="_blank" rel="noopener noreferrer">Открыть источник театра ↗</a>{% endif %}
 </section>

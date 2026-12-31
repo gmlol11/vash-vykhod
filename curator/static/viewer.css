@@ -143,6 +143,9 @@ article img{aspect-ratio:14/9}
 .recommendations .details{padding:22px}
 .recommendations small{margin-top:0}
 .recommendations h2{font-size:31px;margin-bottom:12px}
+.recommendations .check-title{grid-column:1/-1;margin:18px 0 0}
+.details strong:has(+small){margin-top:12px}
+.details strong+small{margin:2px 0;color:var(--muted)}
 .reason{color:var(--accent);font-weight:600;font-size:15px;margin-bottom:14px}
 .fact{color:var(--ink);font-size:15px;margin-bottom:18px}
 #pick-bar,.save{position:sticky;bottom:12px;z-index:1;background:var(--panel);box-shadow:0 6px 26px #43293524;border:1px solid var(--edge);border-radius:16px;padding:16px 24px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;margin-top:24px;column-gap:18px}

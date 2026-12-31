@@ -1,14 +1,17 @@
 import json
+import re
 import secrets
 from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
 
+from django.conf import settings
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from .criteria import CODES
-from .eligibility import eligible, make_snapshot
-from .models import ArticleVariant, RuleVersion, Run
+from .eligibility import eligible, make_snapshot, profile_errors
+from .models import ArticleVariant, RuleVersion, Run, SourceLink
 from .profile import normalize_profile
 from .ticketland import refresh_if_due
 
@@ -103,11 +106,72 @@ def expired_feed(snapshot):
     return bool(active) and all(s["stale"] for s in active)
 
 
+def ticket_checks(snapshot, profile, rules=None):
+    """Manual observations can link to the seller, never supply a bookable show ID."""
+    if profile.catalog_pids or expired_feed(snapshot):
+        return []
+    active = {s["pid"] for s in snapshot.shows if s["active"] and s["start"] > snapshot.at}
+    cards = {
+        s["pid"]: s for s in snapshot.shows
+        if s["stage_preview"] and s["published"] and s["linked"] and not s["age_conflict"]
+        and s["pid"] not in active
+    }
+    links = SourceLink.objects.filter(
+        confirmed=True, production_id__in=cards,
+        production__details__schedule_review__checks__isnull=False,
+    ).values_list("production_id", "event_id", "data", "production__details__schedule_review")
+    now = datetime.fromisoformat(snapshot.at)
+    matches = []
+    for pid, event, data, review in links:
+        if not isinstance(review, dict) or not isinstance(data, dict):
+            continue
+        base = str(data.get("url", "")).rstrip("/")
+        if (str(event) != review.get("event_id") or not data.get("venueId")
+                or str(data["venueId"]) != review.get("venue_id")
+                or not re.fullmatch(r"https://www\.ticketland\.ru(?:/[a-z0-9_-]+)+", base)
+                or not isinstance(review.get("checks"), list)):
+            continue
+        show = cards[pid]
+        checks = []
+        for entry in review["checks"]:
+            if not isinstance(entry, dict):
+                continue
+            try:
+                start = timezone.localtime(datetime.fromisoformat(entry["start"]))
+                checked = timezone.localtime(datetime.fromisoformat(entry["checked"]))
+                num = entry["performance"]
+                low, high, adjacent = entry["low"], entry["high"], entry["adjacent"]
+            except (TypeError, KeyError, ValueError, OverflowError):
+                continue
+            if (not re.fullmatch(r"[0-9]{1,14}", str(num)) or start <= now
+                    or not timedelta() <= now - checked <= timedelta(hours=settings.FEED_TTL)
+                    or not all(type(v) is int for v in (low, high, adjacent))
+                    or not 0 < low <= high or adjacent < 1):
+                continue
+            if profile_errors(profile, {**show, "tickets": adjacent, "start": start.isoformat(),
+                                        "low": low, "high": high}):
+                continue
+            checks.append({"start": start.isoformat(), "checked": checked.isoformat(),
+                           "url": f"{base}/t_{start:%Y%m%d_%H%M}_p_{num}/"})
+        if not checks:
+            continue
+        # A previous cast is not evidence that a star will appear on the new date.
+        score, why = points(profile, {**show, "codes": set(show["codes"]) - {"star"}},
+                            rules.weights if rules else DEFAULTS)
+        item = public_item(show)
+        item["checks"] = sorted(checks, key=lambda x: x["start"])
+        item.update(category_fields(matched_category(profile, why)))
+        matches.append((score, item))
+    matches.sort(key=lambda x: (-x[0], x[1]["checks"][0]["start"], x[1]["pid"]))
+    return [item for _, item in matches]
+
+
 @require_GET
 def afisha(request):
     refresh_if_due()
     snapshot = make_snapshot(timezone.now())
-    available = eligible(normalize_profile({}), snapshot)
+    profile = normalize_profile({})
+    available = eligible(profile, snapshot)
     items = {}
     for s in snapshot.shows:
         if not s["published"] or not s["linked"]:
@@ -124,6 +188,8 @@ def afisha(request):
                 item["hold"] = "Расписание требует обновления"
             continue
         item["dates"].append({k: s[k] for k in ("id", "start", "low", "minutes")})
+    for candidate in ticket_checks(snapshot, profile):
+        items[candidate["pid"]]["checks"] = candidate["checks"]
     include_preparations(items.values())
     for item in items.values():
         item["dates"].sort(key=lambda d: d["start"])
@@ -220,7 +286,8 @@ def recommendations(request):
     rules = current_rules()
     result = recommend(profile, snapshot, rules)
     run_id = record_run(result, profile, snapshot, rules, False, owner(request))
-    include_preparations(result.public_items)
+    checks = ticket_checks(snapshot, profile, rules)[:2]
+    include_preparations(result.public_items + checks)
     return JsonResponse(
-        {"items": result.public_items, "run_id": run_id, "message": result.message}
+        {"items": result.public_items, "run_id": run_id, "message": result.message, "check_items": checks}
     )

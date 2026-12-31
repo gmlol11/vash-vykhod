@@ -368,8 +368,21 @@ if(document.body.dataset.service==="live"){
     details.append(el("small",meta.join(" / ")),el("h2",item.title))
     if(item.age_note)details.append(el("small",item.age_note))
     article.append(photo(item),details)
-    if(mode==="afisha"&&item.preparations?.length)details.append(readLink(item))
+    if((mode==="afisha"||item.checks?.length)&&item.preparations?.length){
+      details.append(readLink(item,item.preparations.includes(item.category)?item:undefined))
+    }
     if(!item.dates.length){
+      if(item.checks?.length){
+        details.append(el("small","Места могли закончиться. В программу эти даты не входят.","hold"))
+        for(const d of item.checks){
+          const a=link("Проверить места в Ticketland ↗",d.url,"prep-link")
+          a.target="_blank"
+          a.rel="noopener noreferrer"
+          a.setAttribute("aria-label",item.title+" · "+dateLabel(d.start)+" · проверить в Ticketland в новой вкладке")
+          details.append(el("strong",dateLabel(d.start)),el("small","Сверено "+dateLabel(d.checked)+" МСК"),a)
+        }
+        return article
+      }
       details.append(el("p",item.hold||"Сейчас нет доступных показов","hold"))
       return article
     }
@@ -508,8 +521,11 @@ if(document.body.dataset.service==="live"){
         :"Выберите один или два вечера в разные дни."
       if(!latest.items.length){
         const empty=el("div","","empty")
-        empty.append(el("h2","Пока нет доступных показов"),el("p",latest.message),link("Посмотреть афишу","#afisha","primary"))
+        empty.append(el("h2","Пока нет доступных показов"),el("p",latest.check_items?.length?"Варианты для самостоятельной проверки — ниже.":latest.message),link("Посмотреть афишу","#afisha","primary"))
         area.append(empty)
+      }
+      if(latest.check_items?.length){
+        area.append(el("h2","Ещё варианты на Ticketland","check-title"),...latest.check_items.map(i=>poster(i,"shortlist")))
       }
       updateBar()
     }catch(error){retry(area,error,offer)}
