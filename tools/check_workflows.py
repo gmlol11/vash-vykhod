@@ -250,6 +250,38 @@ class EditingCases(DeskCase):
     def setUp(self):
         self.client.force_login(self.user)
 
+    def test_republish_preserves_staging_and_prefills_public_traits(self):
+        from curator.guides import FIELDS
+        self.p.articles.create(category="classic", basis="assigned", block={"text": "Текст"},
+                               published={"guide": FIELDS, "text": "Текст", "revision": 1})
+        self.p.published.update(stage_preview=True, poster="https://example.org/poster",
+                                genre="Мюзикл", interests=["music"], note="Служебное")
+        self.p.save()
+        form = self.client.get(self.card)
+        self.assertContains(form, 'value="Мюзикл"')
+        self.assertContains(form, 'value="music" checked')
+        self.assertNotContains(form, 'value="Служебное"')
+        response = self.client.post(self.card, {"revision": 0, "title": "Сад зимой",
+            "action": "publish", "reason": "Уточнение", "note": "Приватная запись"})
+        self.assertEqual(response.status_code, 302)
+        self.p.refresh_from_db()
+        self.assertEqual(self.p.published["title"], "Сад зимой")
+        self.assertTrue(self.p.published["stage_preview"])
+        self.assertTrue(self.p.published["poster"].endswith("poster"))
+        self.assertEqual(self.p.published["interests"], ["music"])
+        self.assertNotIn("note", self.p.published)
+        self.assertEqual(self.client.get("/visit/play/garden/").status_code, 200)
+
+    def test_history_and_source_zero(self):
+        self.p.link.data = {"age": 0}
+        self.p.link.save()
+        self.p.changes.create(kind="article_publish", reason="classic")
+        response = self.client.get(self.card)
+        self.assertContains(response, "возраст 0+")
+        self.assertContains(response, "Классика")
+        self.assertNotContains(response, "· None ·")
+        self.assertNotContains(response, "Вернуть предыдущую версию")
+
     def test_multiple_traits_clear_and_preserve_legacy(self):
         Production.objects.filter(pk=self.p.pk).update(details={"interests": ["legacy"]})
         data = {"revision": 0, "reason": "Сверка", "traits": 1,

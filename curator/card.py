@@ -1,10 +1,13 @@
+import json
+
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .access import can, desk
-from .articles import safe_url
+from .articles import FORMATS, safe_url
 from .catalog import back, number, with_prep_status
 from .catalog_import import instant, source_show
 from .models import Change, Production, Show, SourceLink
@@ -39,6 +42,12 @@ EXTRA = {
     "photo_rights": "Права на фото",
     "note": "Личная заметка",
 }
+PUBLIC_DETAILS = (EXTRA.keys() | TRAITS.keys()) - {"note", "photo_rights", "evidence"}
+
+
+def editable_details(p):
+    # При импорте жанр и интересы могли попасть только в опубликованную карточку.
+    return {k: v for k, v in p.published.items() if k in PUBLIC_DETAILS} | p.details
 
 
 class Conflict(Exception):
@@ -81,7 +90,9 @@ def edit_card(pid, patch, revision, actor):
                 raise InvalidField(k, "Допустимый возраст от 0 до 99 лет" if k == "age"
                                    else "Укажите от 1 до 1440 минут")
             setattr(p, k, v)
-    p.details = {**p.details, **{k: patch[k].strip() for k in EXTRA if k in patch}}
+    p.details = editable_details(p) | {k: patch[k].strip() for k in EXTRA if k in patch}
+    if "official" in patch and p.details["official"] and not safe_url(p.details["official"]):
+        raise InvalidField("official", "Укажите полную ссылку театра с https://")
     for key, (label, options) in TRAITS.items():
         if key in patch or "traits" in patch:
             values = trait_values(patch, key, p.details)
@@ -99,17 +110,11 @@ def edit_card(pid, patch, revision, actor):
     if publish:
         if p.age_check == "Расхождение":
             raise InvalidField("age", "Сверьте возраст с театром и подтвердите проверку")
-        p.published = {k: getattr(p, k) for k in FIELDS[:4]}
+        retained = {k: p.published[k] for k in ("poster", "stage_preview") if k in p.published}
+        p.published = retained | {k: getattr(p, k) for k in FIELDS[:4]}
         if review and review.get("note"):
             p.published["age_note"] = review["note"]
-        p.published.update(
-            {
-                k: v
-                for k, v in p.details.items()
-                if k in [*EXTRA, "interests", "motives"]
-                and k not in ["note", "photo_rights", "evidence"]
-            }
-        )
+        p.published.update({k: v for k, v in p.details.items() if k in PUBLIC_DETAILS})
     log(p, actor, "card", old, snapshot(p), reason)
     return p
 
@@ -171,6 +176,24 @@ def undo(pid, revision, actor):
     log(p, actor, last.kind, last.after, last.before, "Возврат предыдущей версии")
 
 
+def card_history(p):
+    kinds = {"card": "Карточка", "link": "Связь с Ticketland", "create": "Постановка создана",
+             "archive": "Архив", "marks": "Критерии", "cast": "Состав", "draft": "Черновик",
+             "publish": "Публикация", "guide": "Подготовка", "article": "Статья",
+             "article_publish": "Публикация статьи", "article_review": "Вычитка"}
+    for row in p.changes.select_related("actor").order_by("-pk")[:40]:
+        row.label = kinds.get(row.kind, "Изменение")
+        if row.kind in ("article", "guide", "article_publish", "article_review") and row.reason in FORMATS:
+            row.reason = FORMATS[row.reason].label
+        if isinstance(row.before, dict) and isinstance(row.after, dict):
+            common = {k for k in row.before.keys() & row.after.keys() if row.before[k] == row.after[k]}
+            row.before = {k: v for k, v in row.before.items() if k not in common}
+            row.after = {k: v for k, v in row.after.items() if k not in common}
+        row.previous = json.dumps(row.before, ensure_ascii=False, indent=2) if row.before else ""
+        row.current = json.dumps(row.after, ensure_ascii=False, indent=2) if row.after else ""
+        yield row
+
+
 @desk()
 def card(request, pid):
     error = ""
@@ -195,6 +218,9 @@ def card(request, pid):
                 )
             else:
                 edit_card(pid, f, rev, request.user)
+            messages.success(request, {"publish": "Карточка опубликована.", "undo": "Предыдущая версия восстановлена.",
+                                       "accept": "Связь с Ticketland подтверждена.",
+                                       "reject": "Связь с Ticketland снята."}.get(action, "Правки сохранены в карточке."))
             return redirect(request.get_full_path())
         except Conflict:
             conflict = True
@@ -206,12 +232,13 @@ def card(request, pid):
     review_url = (p.details.get("age_review") or p.details.get("schedule_review") or {}).get("url")
     submitted = request.POST if error and request.POST.get("action") not in ("undo", "accept", "reject") else {}
     values = {k: submitted.get(k, getattr(p, k)) for k in FIELDS[:4]}
+    details = editable_details(p)
     traits = []
     for key, (label, options) in TRAITS.items():
-        chosen = trait_values(submitted, key, p.details)
+        chosen = trait_values(submitted, key, details)
         tags = [(code, name, code in chosen) for code, name in options.items()]
         tags.extend((code, f"Ранее записано · {code}", code in chosen)
-                    for code in p.details.get(key, []) if code not in options)
+                    for code in details.get(key, []) if code not in options)
         traits.append((key, label, tags))
     return render(
         request,
@@ -222,10 +249,11 @@ def card(request, pid):
             official=review_url if safe_url(review_url) else "",
             error=error,
             values=values, traits=traits, field=field, conflict=conflict, submitted=submitted,
-            extras=[(k, v, submitted.get(k, p.details.get(k, ""))) for k, v in EXTRA.items()],
+            extras=[(k, v, submitted.get(k, details.get(k, ""))) for k, v in EXTRA.items()],
             publisher=can(request.user, "publish"),
-            shows=p.shows.order_by("start"),
-            history=p.changes.order_by("-pk")[:40],
+            shows=p.shows.select_related("venue").order_by("start", "pk"),
+            history=list(card_history(p)),
+            previous=p.changes.filter(kind__in=["card", "link"]).order_by("-pk").first(),
         ),
         status=409 if error else 200,
     )

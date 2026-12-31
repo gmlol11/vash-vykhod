@@ -15,6 +15,12 @@ if (menu) {
   })
 }
 
+for (const form of document.querySelectorAll("form[data-confirm]")) {
+  form.addEventListener("submit", event => {
+    if (!confirm(form.dataset.confirm)) event.preventDefault()
+  })
+}
+
 const sync = document.getElementById("sync")
 if (sync) sync.addEventListener("submit", () => {
   sync.querySelector("button").disabled = true
