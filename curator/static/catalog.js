@@ -6,3 +6,12 @@ if ([...params.keys()].some(k=>params.get(k)&&!["q","status","page","sort","thea
   const panel = document.querySelector('form details')
   if(panel) panel.open = true
 }
+const quick=document.querySelector(".quick-menu")
+if (quick) {
+  const narrow=matchMedia("(max-width:767px)")
+  const resize=()=>{quick.open=!narrow.matches}
+  narrow.addEventListener("change",resize)
+  resize()
+  const current=quick.querySelector("[aria-current]")
+  if (current) quick.querySelector("summary").textContent+=" · "+current.textContent
+}

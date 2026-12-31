@@ -1,12 +1,12 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
-from django.conf import settings
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 from .matrix import published_codes
 from .models import Assessment, Show
+from .ticketland import fresh
 
 
 @dataclass
@@ -57,9 +57,7 @@ def make_snapshot(now, ids=None):
                 published=bool(pub) and not p.archived,
                 linked=linked,
                 active=s.active and linked,
-                stale=not 0
-                <= (now - s.checked).total_seconds()
-                <= settings.FEED_TTL * 3600,
+                stale=not fresh(s, now),
                 start=timezone.localtime(s.start).isoformat(),
                 tickets=s.tickets,
                 low=str(s.low) if s.low is not None else None,

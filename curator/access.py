@@ -27,6 +27,7 @@ def desk(action="view"):
         def checked(request, *args, **kwargs):
             if not can(request.user, action):
                 raise PermissionDenied
+            request.may_sync = can(request.user, "sync")
             return view(request, *args, **kwargs)
 
         return checked

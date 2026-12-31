@@ -3,18 +3,20 @@
 {% block content %}
 <div class="row heading">
   <h1>Репертуар</h1>
-  <a href="/desk/sync/">Ticketland · {% if success.kind == 'import' %}Импорт{% else %}Обновление{% endif %} {{ success.at|date:"j E, H:i"|default:"ожидается" }} →</a>
+  {% if request.may_sync %}<a href="/desk/sync/">{% else %}<span class="over">{% endif %}Ticketland · {% if checked %}Проверка {{ checked|date:"j E, H:i" }} мск{% elif success %}Импорт {{ success.at|date:"j E, H:i" }} мск{% else %}Ожидается обновление{% endif %}{% if request.may_sync %} →</a>{% else %}</span>{% endif %}
 </div>
-{% if last.kind == 'sync_error' %}<p class="notice">Последнее обновление не удалось. {{ last.after.reason }}</p>{% endif %}
+{% if last.kind == 'sync_error' %}<p class="notice">Последнее обновление не удалось. Показаны данные предыдущей проверки.</p>{% endif %}
 <div class="stack">
-  <form class="row period">
+  <form class="row period" aria-label="Период показов">
+    {% if request.GET.theatre %}<input type="hidden" name="theatre" value="{{ request.GET.theatre }}">{% endif %}
     <label>С даты<input name="from" type="date" value="{{ request.GET.from }}"></label>
     <label>По дату<input name="to" type="date" value="{{ request.GET.to }}"></label>
     <button>Применить</button><a href="/desk/">Сбросить</a>
   </form>
+  {% if error %}<p role="alert" class="notice">{{ error }}</p>{% endif %}
   <div class="grid overview">
     <section class="panel totals">
-      <div class="row heading"><h2>Афиша</h2><a href="/desk/catalog/?{{ params }}">Открыть каталог →</a></div>
+      <div class="row heading"><h2>Афиша{% if request.GET.from or request.GET.to %} за период{% endif %}</h2><a href="/desk/catalog/?{{ params }}">Открыть каталог →</a></div>
       <div class="tiles">
         {% for c in cards %}{% if forloop.counter <= 2 or forloop.counter >= 7 %}
           <a class="tile" href="{{ c.href }}"><strong>{{ c.label }}</strong><b>{{ c.value }}</b></a>
@@ -25,7 +27,7 @@
       <h2>Задачи куратора</h2>
       {% for c in cards|slice:"2:6" %}
         <a class="tile bar" href="{{ c.href }}">
-          <span>{{ c.label }}{% if c.unit == "ячеек" %} <small>(ячейки)</small>{% endif %}</span><b>{{ c.value }}</b><span aria-hidden="true">→</span>
+          <span>{{ c.label }}{% if c.unit == "ячеек" %} <small>(ячейки)</small>{% elif c.label == "Без подготовки" %} <small>(есть показы)</small>{% endif %}</span><b>{{ c.value }}</b><span aria-hidden="true">→</span>
         </a>
       {% endfor %}
     </section>
@@ -34,16 +36,16 @@
     <section class="panel">
       <div class="row heading"><h2>Разметка</h2><a href="/desk/matrix/?{{ params }}">Матрица →</a></div>
       <table class="counts">
-        <thead><tr><th>Критерий</th><th>Предложено</th><th>Одобрено</th></tr></thead>
+        <thead><tr><th>Критерий</th><th>Предложено</th><th>Опубликовано</th></tr></thead>
         <tbody>
         {% for m in marks %}
-          <tr><td><a href="/desk/matrix/?{{ params }}&amp;focus={{ m.criterion__code }}">{{ m.criterion__name }}</a></td><td>{{ m.suggested }}</td><td>{{ m.approved }}</td></tr>
+          <tr><td><a href="/desk/matrix/?{{ params }}&amp;focus={{ m.criterion__code }}">{{ m.criterion__name }}</a></td><td><a aria-label="{{ m.criterion__name }}, предложено {{ m.suggested }}" href="/desk/matrix/?{{ params }}&amp;focus={{ m.criterion__code }}&amp;view=suggested">{{ m.suggested }}</a></td><td><a aria-label="{{ m.criterion__name }}, опубликовано {{ m.approved }}" href="/desk/matrix/?{{ params }}&amp;focus={{ m.criterion__code }}&amp;view=approved">{{ m.approved }}</a></td></tr>
         {% empty %}<tr><td colspan="3">За этот период нет показов.</td></tr>{% endfor %}
         </tbody>
       </table>
     </section>
     <div class="stack">
-      <section class="panel" id="demand"><h2>Предпочтения зрителей</h2>{% include 'demand.html' %}</section>
+      <section class="panel" id="demand"><h2>Предпочтения зрителей</h2><p class="over">Запросы за всё время · без проверок куратора</p>{% include 'demand.html' %}</section>
       <section class="panel">
         <h2>Театры</h2>
         {% for t in theatres %}

@@ -5,6 +5,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from .access import can, desk
 from .articles import FORMATS, safe_url
@@ -12,6 +13,7 @@ from .catalog import back, number, with_prep_status
 from .catalog_import import instant, source_show
 from .models import Change, Production, Show, SourceLink
 from .profile import INTERESTS, MOTIVES
+from .ticketland import fresh
 
 TRAITS = {"interests": ("Интересы", INTERESTS), "motives": ("Мотивы", MOTIVES)}
 
@@ -233,6 +235,12 @@ def card(request, pid):
     submitted = request.POST if error and request.POST.get("action") not in ("undo", "accept", "reject") else {}
     values = {k: submitted.get(k, getattr(p, k)) for k in FIELDS[:4]}
     details = editable_details(p)
+    now = timezone.now()
+    shows = list(p.shows.select_related("venue").order_by("start", "pk"))
+    for show in shows:
+        show.past = show.start <= now
+        show.stale = not fresh(show, now)
+    shows.sort(key=lambda s: (s.past, not s.active, -s.start.timestamp() if s.past else s.start.timestamp()))
     traits = []
     for key, (label, options) in TRAITS.items():
         chosen = trait_values(submitted, key, details)
@@ -251,7 +259,8 @@ def card(request, pid):
             values=values, traits=traits, field=field, conflict=conflict, submitted=submitted,
             extras=[(k, v, submitted.get(k, details.get(k, ""))) for k, v in EXTRA.items()],
             publisher=can(request.user, "publish"),
-            shows=p.shows.select_related("venue").order_by("start", "pk"),
+            shows=shows,
+            upcoming=sum(s.active and p.link.confirmed and not s.past for s in shows),
             history=list(card_history(p)),
             previous=p.changes.filter(kind__in=["card", "link"]).order_by("-pk").first(),
         ),

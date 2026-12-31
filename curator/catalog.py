@@ -1,13 +1,15 @@
 import csv
 from datetime import date, timedelta
 from uuid import uuid4
+from urllib.parse import urlencode
 
 from django.conf import settings
+from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Case, Count, Exists, F, Min, OuterRef, Q, TextField, Value, When
 from django.db.models.functions import Lower, Replace
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -30,7 +32,7 @@ from .models import (
 def number(v, limit=10000000):
     return (
         int(v)
-        if v and str(v).isdigit() and len(str(v)) < 10 and int(v) <= limit
+        if v and str(v).isdecimal() and len(str(v)) < 10 and int(v) <= limit
         else None
     )
 
@@ -43,6 +45,20 @@ def back(request):
         and url_has_allowed_host_and_scheme(dest, {request.get_host()})
         else "/desk/catalog/"
     )
+
+
+def filter_error(f):
+    try:
+        start, end = [date.fromisoformat(f[key]) if f.get(key) else None for key in ("from", "to")]
+    except ValueError:
+        return "Проверьте даты начала и конца периода."
+    if start and end and start > end:
+        return "Конец периода раньше начала. Исправьте даты."
+    for key, label, low, high in (("price", "цену", 0, 10000000), ("age", "возраст", 0, 99),
+                                  ("minutes", "длительность", 1, 1440)):
+        if f.get(key) and (number(f[key], high) is None or int(f[key]) < low):
+            return f"Проверьте {label}. Укажите целое число от {low} до {high}."
+    return ""
 
 
 def show_filter(f, now):
@@ -62,7 +78,7 @@ def show_filter(f, now):
             checked__lte=now,
         )
     if f.get("shows") == "stale":
-        q &= Q(checked__lt=now - timedelta(hours=settings.FEED_TTL))
+        q &= Q(checked__lt=now - timedelta(hours=settings.FEED_TTL)) | Q(checked__gt=now)
     return q
 
 
@@ -81,6 +97,8 @@ def select_catalog(filters, now, *, summary=False):
     qs = Production.objects.select_related("work", "theatre", "link").filter(
         archived=f.get("archive") == "1"
     )
+    if filter_error(f):
+        qs = qs.none()
     if query := f.get("q", "").strip():
         match = Q()
         for i, k in enumerate(
@@ -168,8 +186,12 @@ def select_catalog(filters, now, *, summary=False):
 
 @desk()
 def catalog(request, export=False):
+    error = ""
     if request.method == "POST":
-        return mutate(request)
+        try:
+            return mutate(request)
+        except ValueError as exc:
+            error = str(exc)
     rows = select_catalog(request.GET, timezone.now())
     if export:
         response = HttpResponse(
@@ -219,13 +241,16 @@ def catalog(request, export=False):
         "catalog.html",
         dict(
             page=page,
+            error=error or filter_error(request.GET),
             f=request.GET,
+            active_filters=sum(bool(v) for k, v in params.items() if k != "sort"),
             query=params.urlencode(),
             theatres=Theatre.objects.order_by("name"),
             codes=CODES,
             selected=request.GET.getlist("code"),
-            statuses=["XML", "Карточка", "На сверке", "Не найдено"],
+            statuses=["XML", "Карточка", "На сверке", "Не найдено", "Отклонено"],
         ),
+        status=(409 if request.POST.get("pid") else 400) if error else 200,
     )
 
 
@@ -235,6 +260,9 @@ def mutate(request):
     f = request.POST
     if f.get("pid"):
         p = get_object_or_404(Production.objects.select_for_update(), pk=f["pid"])
+        if f.get("archive") not in ("0", "1") or number(f.get("revision")) != p.revision:
+            raise ValueError("Карточка изменилась. Перед сменой статуса обновите каталог.")
+        previous = p.archived
         p.archived = f.get("archive") == "1"
         p.revision += 1
         p.save()
@@ -242,13 +270,15 @@ def mutate(request):
             production=p,
             actor=request.user,
             kind="archive",
+            before={"archived": previous},
             after={"archived": p.archived},
         )
+        messages.success(request, f"«{p.title}» в архиве." if p.archived else f"«{p.title}» снова в каталоге.")
     else:
         title = f.get("title", "").strip()
         name = f.get("theatre", "").strip()
         if not title or not name or len(name) > 300:
-            return HttpResponseBadRequest("Укажите постановку и театр")
+            raise ValueError("Укажите название постановки и театр (до 300 знаков).")
         p = Production.objects.create(
             id=uuid4().hex,
             title=title,
@@ -260,4 +290,6 @@ def mutate(request):
             [Assessment(production=p, criterion=c) for c in Criterion.objects.all()]
         )
         Change.objects.create(production=p, actor=request.user, kind="create")
+        messages.success(request, "Постановка добавлена. Заполните карточку и проверьте критерии.")
+        return redirect(f"/desk/catalog/{p.pk}/?" + urlencode({"back": request.get_full_path()}))
     return redirect(back(request))

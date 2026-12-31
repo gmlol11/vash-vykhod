@@ -2,15 +2,17 @@
 <div class="row heading">
 <h1>Каталог спектаклей <span class="count">{{ page.paginator.count }}</span></h1><a href="/desk/matrix/?{{ query }}" class="button light">Матрица</a><a class="button light" href="export/?{{ query }}">Скачать CSV</a><button type="button" class="new-play" onclick="document.getElementById('new-play').showModal()">Добавить</button></div>
 <div class="stack">
-<dialog id="new-play" aria-labelledby="create-title"><h2 id="create-title">Добавить постановку</h2><form method="post" class="stack">{% csrf_token %}<label>Название<input name="title" required></label><label>Театр<input name="theatre" required></label><div class="row"><button>Добавить</button><button type="button" class="light" onclick="this.closest('dialog').close()">Отмена</button></div></form></dialog>
+<dialog id="new-play" aria-labelledby="create-title"><h2 id="create-title">Добавить постановку</h2><form method="post" class="stack">{% csrf_token %}<label>Название<input name="title" value="{{ request.POST.title }}" required></label><label>Театр<input name="theatre" value="{{ request.POST.theatre }}" maxlength="300" list="known-theatres" required>
+  <datalist id="known-theatres">{% for t in theatres %}<option value="{{ t.name }}"></option>{% endfor %}</datalist></label><div class="row"><button>Добавить</button><button type="button" class="light" onclick="this.closest('dialog').close()">Отмена</button></div></form></dialog>
+{% if error %}<p role="alert" class="notice">{{ error }}</p>{% endif %}
 <form class="panel stack filters" role="search">
-<div class="grid primary-filters"><label>Поиск<input id="query" type="search" name="q" placeholder="Название, театр, режиссёр или ID" value="{{ f.q }}"></label>
+<div class="grid primary-filters"><label>Поиск<input title="Поиск по названию, театру, сцене, автору, режиссёру или ID" id="query" type="search" name="q" placeholder="Название, театр или ID" value="{{ f.q }}"></label>
 <label>Театр<select name="theatre"><option value="">Все театры</option>{% for t in theatres %}<option value="{{ t.pk }}" {% if f.theatre == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
 <label>Ticketland<select name="status"><option value="">Все статусы</option>{% for st in statuses %}<option {% if f.status == st %}selected{% endif %}>{{ st }}</option>{% endfor %}</select></label>
 <label>Порядок<select name="sort"><option value="">По названию</option><option value="theatre">По театру</option><option value="date">Ближайшие</option><option value="price">По цене</option></select></label></div>
-<details><summary>Фильтры по датам, возрасту и критериям</summary>
-<div class="grid"><label>Сцена<input name="stage" value="{{ f.stage }}"></label><label>Возраст зрителя<input type="number" name="age" value="{{ f.age }}"></label>
-<label>До минут<input type="number" name="minutes" value="{{ f.minutes }}"></label><label>Цена до, ₽<input type="number" name="price" value="{{ f.price }}"></label>
+<details><summary>Все фильтры{% if active_filters %} · выбрано {{ active_filters }}{% endif %}</summary>
+<div class="grid"><label>Сцена<input name="stage" value="{{ f.stage }}"></label><label>Возраст зрителя<input type="number" min="0" max="99" name="age" value="{{ f.age }}"></label>
+<label>Длительность до, мин<input type="number" min="1" max="1440" name="minutes" value="{{ f.minutes }}"></label><label>Цена до, ₽<input type="number" min="0" max="10000000" name="price" value="{{ f.price }}"></label>
 <label>С даты<input name="from" type="date" value="{{ f.from }}"></label><label>По дату<input name="to" type="date" value="{{ f.to }}"></label>
 <label>Показы<select name="shows"><option value="">Все</option><option value="fresh">Доступные</option><option value="stale">Устарели</option><option value="none">Без показов</option><option value="yes">Есть будущие</option></select></label>
 <label>Подготовка<select name="prep"><option value="">Любая</option><option>Нет текста</option><option>Черновик</option><option>На проверке</option><option>Опубликовано</option></select></label>
@@ -21,15 +23,18 @@
 <div class="choices">{% for k,v in codes.items %}<label><input type="checkbox" name="code" value="{{ k }}" {% if k in selected %}checked{% endif %}>{{ v }}</label>{% endfor %}
 <label><input name="without" type="checkbox" value="1" {% if f.without %}checked{% endif %}>Без подтверждений</label><label><input type="checkbox" name="archive" value="1" {% if f.archive %}checked{% endif %}>Архив</label></div></details>
 <div class="row"><button>Применить</button><a href="?">Сбросить</a></div></form>
+<details class="quick-menu" open><summary>Быстрые фильтры</summary>
 <nav class="quick" aria-label="Быстрые фильтры">
   <a href="?" {% if not query %}aria-current="true"{% endif %}>Все</a>
-  <a href="?pub=yes" {% if f.pub == "yes" %}aria-current="true"{% endif %}>Опубликовано</a>
+  <a href="?pub=yes" {% if f.pub == "yes" and f.shows != "none" %}aria-current="true"{% endif %}>Опубликовано</a>
   <a href="?shows=fresh" {% if f.shows == "fresh" %}aria-current="true"{% endif %}>Есть билеты</a>
   <a href="?status=На+сверке" {% if f.status == "На сверке" %}aria-current="true"{% endif %}>Сверить Ticketland</a>
   <a href="?age_check=Расхождение" {% if f.age_check == "Расхождение" %}aria-current="true"{% endif %}>Конфликт возраста</a>
-  <a href="?shows=yes&amp;without=1" {% if f.without %}aria-current="true"{% endif %}>Без разметки</a>
+  <a href="?shows=yes&amp;without=1" {% if f.without %}aria-current="true"{% endif %}>Без подтверждений с показами</a>
+  <a href="?pub=yes&amp;shows=none" {% if f.pub == "yes" and f.shows == "none" %}aria-current="true"{% endif %}>Опубликовано без дат</a>
   <a href="?prep=Нет+текста" {% if f.prep == "Нет текста" %}aria-current="true"{% endif %}>Без подготовки</a>
-</nav>
+  <a href="?archive=1" {% if f.archive %}aria-current="true"{% endif %}>Архив</a>
+</nav></details>
 <div class="scroll catalog"><table><thead><tr><th>Постановка</th><th>Возраст</th><th>Ticketland</th><th>Ближайший показ</th><th>Цена от</th><th>Подготовка</th><th>Действие</th></tr></thead><tbody>
 {% for p in page %}
   <tr id="p-{{ p.pk }}">
@@ -43,8 +48,8 @@
     <td data-field="Ближайший показ">{{ p.nearest|date:"d.m.Y H:i"|default:"Нет показов" }}</td>
     <td data-field="Цена от">{% if p.price_from != None %}{{ p.price_from|floatformat:"-2" }}&nbsp;₽{% else %}Нет данных{% endif %}</td>
     <td data-field="Подготовка"><a href="/desk/prep/{{ p.pk }}/?back={{ request.get_full_path|urlencode }}%23p-{{ p.pk }}">{{ p.prep_display }}</a></td>
-    <td><form method="post">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><input type="hidden" name="pid" value="{{ p.pk }}"><button class="light" name="archive" value="{% if p.archived %}0{% else %}1{% endif %}">{% if p.archived %}Вернуть{% else %}В архив{% endif %}</button></form></td>
+    <td><form method="post"{% if not p.archived %} data-confirm="Убрать «{{ p.title }}» в архив? Спектакль исчезнет из подбора. Вернуть его можно из архива."{% endif %}>{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}#p-{{ p.pk }}"><input type="hidden" name="revision" value="{{ p.revision }}"><input type="hidden" name="pid" value="{{ p.pk }}"><button class="light" name="archive" value="{% if p.archived %}0{% else %}1{% endif %}">{% if p.archived %}Вернуть{% else %}В архив{% endif %}</button></form></td>
   </tr>
-{% empty %}<tr><td colspan="7">Подходящих постановок нет. <a href="?">Сбросить фильтры</a></td></tr>{% endfor %}</tbody></table></div>
+{% empty %}<tr><td class="empty" colspan="7">Подходящих постановок нет. <a href="?">Сбросить фильтры</a></td></tr>{% endfor %}</tbody></table></div>
 {% include "page_nav.html" %}</div>
 {% load static %}<script src="{% static 'catalog.js' %}"></script>{% endblock %}

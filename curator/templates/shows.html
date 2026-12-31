@@ -3,23 +3,33 @@
 {% block content %}
 <div class="row heading">
   <h1>Показы <span class="count">{{ page.paginator.count }}</span></h1>
-  <a class="button light" href="/desk/sync/">Обновление афиши</a>
+  {% if request.may_sync %}<a class="button light" href="/desk/sync/">Обновление афиши</a>{% endif %}
 </div>
-{% if prices.low != None %}<p>Диапазон цен от {{ prices.low|floatformat:"-2" }} до {{ prices.high|floatformat:"-2" }} ₽</p>{% endif %}
+<form class="panel period row calendar-filters" role="search" aria-label="Поиск показов">
+  <label>Спектакль или код<input type="search" name="q" value="{{ f.q }}" placeholder="Название, ID"></label>
+  <label>Театр<select name="theatre"><option value="">Все театры</option>{% for t in theatres %}<option value="{{ t.pk }}" {% if f.theatre == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+  <label>С даты<input name="from" type="date" value="{{ f.from }}"></label>
+  <label>По дату<input name="to" type="date" value="{{ f.to }}"></label>
+  <label>Билеты<select name="shows"><option value="yes">Все будущие</option><option value="fresh" {% if f.shows == "fresh" %}selected{% endif %}>Есть в продаже</option><option value="stale" {% if f.shows == "stale" %}selected{% endif %}>Устарели</option></select></label>
+  <div class="row"><button>Найти</button><a href="/desk/shows/">Сбросить</a></div>
+</form>
+{% if error %}<p role="alert" class="notice">{{ error }}</p>{% endif %}
+<p class="calendar-key">Время московское · остатки на момент проверки{% if prices.low != None %} · от {{ prices.low|floatformat:"-2" }}{% if prices.high != None and prices.high > prices.low %} до {{ prices.high|floatformat:"-2" }}{% endif %} ₽{% endif %}</p>
 <div class="scroll catalog show-list">
   <table>
     <thead><tr><th>Постановка</th><th>Начало</th><th>Цена от</th><th>Места</th><th>Проверено</th></tr></thead>
     <tbody>
       {% for s in page %}
       <tr id="s-{{ s.pk }}">
-        <td><a href="/desk/catalog/{{ s.production_id }}/?back={{ request.get_full_path|urlencode }}%23s-{{ s.pk }}#shows"><strong>{{ s.production }}</strong></a></td>
+        <td><a href="/desk/catalog/{{ s.production_id }}/?back={{ request.get_full_path|urlencode }}%23s-{{ s.pk }}#show-{{ s.pk }}"><strong>{{ s.production }}</strong></a>
+          <small>{{ s.production.theatre }}{% if s.production.stage %} · {{ s.production.stage }}{% endif %} · {{ s.production_id }}</small></td>
         <td data-field="Начало">{{ s.start|date:"d.m.Y H:i" }}</td>
         <td data-field="Цена от">{% if s.low != None %}{{ s.low|floatformat:"-2" }} ₽{% else %}Нет данных{% endif %}</td>
         <td data-field="Места">{{ s.tickets|default_if_none:"Нет данных" }}</td>
-        <td data-field="Проверено">{{ s.checked|date:"d.m.Y H:i" }}</td>
+        <td data-field="Проверено">{{ s.checked|date:"d.m.Y H:i" }}{% if s.stale %}<small class="caution">Устарели</small>{% endif %}</td>
       </tr>
       {% empty %}
-      <tr><td colspan="5">Нет показов по этим условиям. <a href="/desk/shows/">Все показы</a></td></tr>
+      <tr><td class="empty" colspan="5">Нет показов по этим условиям. <a href="/desk/shows/">Все показы</a></td></tr>
       {% endfor %}
     </tbody>
   </table>

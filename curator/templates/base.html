@@ -23,7 +23,7 @@
       <a href="/desk/matrix/" {% if path == '/desk/matrix/' %}aria-current="page"{% endif %}>Матрица</a>
       <a href="/desk/shows/" {% if path == '/desk/shows/' %}aria-current="page"{% endif %}>Показы</a>
       <a href="/desk/recommendations/" {% if path == '/desk/recommendations/' %}aria-current="page"{% endif %}>Подбор</a>
-      <a href="/desk/sync/" {% if path == '/desk/sync/' %}aria-current="page"{% endif %}>Ticketland</a>
+      {% if request.may_sync %}<a href="/desk/sync/" {% if path == '/desk/sync/' %}aria-current="page"{% endif %}>Ticketland</a>{% endif %}
     </nav>
     {% endwith %}
     {% endif %}

@@ -31,11 +31,15 @@ class SyncReport:
     reason: str = ""
 
 
+def fresh(show, now):
+    return 0 <= (now - show.checked).total_seconds() <= settings.FEED_TTL * 3600
+
+
 def usable(show, now, seats=1):
     return bool(
         show.active
         and show.start > now
-        and 0 <= (now - show.checked).total_seconds() <= settings.FEED_TTL * 3600
+        and fresh(show, now)
         and seats > 0
         and (show.tickets or 0) >= seats
         and show.production.link.confirmed

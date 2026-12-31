@@ -1,4 +1,8 @@
 :root {
+  --plum-800: #532c43;
+  --plum-200: #efbdd7;
+  --target: 44px;
+  --radius-control: 10px;
   color-scheme: light;
   --bg: #f7f5f4;
   --panel: #fffefd;
@@ -8,7 +12,7 @@
   --edge: #a2919b;
   --soft: #f3eff1;
   --tint: #f6e8ef;
-  --accent: #532c43;
+  --accent: var(--plum-800);
   --on: #fffafd;
   --warning: #813846;
   --gap: 16px;
@@ -26,7 +30,7 @@
     --edge: #908088;
     --soft: #332a30;
     --tint: #482d3d;
-    --accent: #efbdd7;
+    --accent: var(--plum-200);
     --on: #371e2d;
     --warning: #f5abab;
   }
@@ -90,8 +94,8 @@ details[open] > summary {margin-bottom: 8px}
 details > p {white-space: pre-line}
 details+details {border-top: 1px solid var(--line)}
 button,.button,input,textarea,select {
-  padding: 10px 12px; min-height: 44px; font: inherit; line-height: 1.35; border: 1px solid var(--edge);
-  color: var(--text); background: var(--panel); border-radius: 10px; min-width: 0; max-width: 100%;
+  padding: 10px 12px; min-height: var(--target); font: inherit; line-height: 1.35; border: 1px solid var(--edge);
+  color: var(--text); background: var(--panel); border-radius: var(--radius-control); min-width: 0; max-width: 100%;
 }
 input,select,textarea {display: block; width: 100%; margin-top: 5px; font-weight: 400; font-size: 15px}
 input::placeholder,textarea::placeholder {color: var(--muted)}
@@ -123,6 +127,8 @@ button:not(:disabled):hover,.button:hover {box-shadow: inset 0 0 0 2px var(--on)
 .bar {display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 10px 8px; border-radius: 8px; justify-content: space-between}
 .bar b {margin-left: auto}
 .queue b {font-size: 20px; font-weight: 600}
+.queue .bar + .bar {border-top: 1px solid var(--line); border-radius: 0}
+.queue small {font-size: 13px}
 .queue span[aria-hidden] {color: var(--accent); font-size: 18px}
 .filters {display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px 16px}
 .filters .grid {grid-template-columns: repeat(4, minmax(0,1fr))}
@@ -147,7 +153,22 @@ table small {display: block; font-size: 13px; margin-top: 4px}
 .counts tr td:first-child a {display: block}
 .catalog td:first-child {width: 31%; min-width: 215px}
 .catalog td:first-child a {color: var(--accent)}
-.catalog td:last-child,.catalog td:nth-child(5) {white-space: nowrap}
+.catalog td:last-child:not([colspan]),.catalog td:nth-child(5) {white-space: nowrap}
+.empty {text-align: center; padding: 32px var(--pad)}
+.empty a,.workspace-grid section > a,form .row > a {display: inline-block; padding-block: 9px; color: var(--accent); text-decoration: underline}
+.calendar-filters label {flex: 1 1 145px; min-width: 0}
+.calendar-filters label:nth-child(-n+2) {flex-grow: 2}
+.calendar-key {font-size: 14px; color: var(--muted)}
+.caution {color: var(--warning); font-weight: 600}
+.show-entry {padding: 14px 0; border-top: 1px solid var(--line)}
+.show-entry p {margin: 4px 0}
+.show-entry .row a {margin-left: auto}
+.show-entry:target {background: var(--tint); outline: 6px solid var(--tint)}
+#history summary small,#history form small {display: block; font-weight: 400; margin: 4px 0}
+#history form {margin-bottom: 12px}
+.catalog {scroll-padding-top: 54px}
+.catalog tr:target td:first-child {box-shadow: inset 3px 0 var(--accent)}
+.quick-menu > summary {display: none}
 .catalog td:nth-child(6) a {color: var(--accent); text-decoration: underline}
 .catalog .light {padding-inline: 12px}
 .workspace-grid {grid-template-columns: minmax(0,1.2fr) minmax(0,1fr)}
@@ -228,6 +249,17 @@ table small {display: block; font-size: 13px; margin-top: 4px}
   .catalog td:first-child {grid-column: 1/-1; width: 100%; min-width: 0; font-size: 17px}
   .catalog td::before {content: attr(data-field); display: block; color: var(--muted); font-size: 13px; margin-bottom: 2px}
   .catalog td:last-child {justify-self: end}
+  .catalog td.empty {justify-self: stretch; padding-block: 8px; font-size: 15px}
+  .catalog td.empty a {display: block}
+  .catalog tr:target td:first-child {box-shadow: none}
+  .catalog tr:target {border-color: var(--accent)}
+  .calendar-filters label {flex: 1 1 42%; max-width: 100%}
+  .calendar-filters .row {gap: 8px}
+  .calendar-filters .row button {flex-grow: 1}
+  .quick-menu > summary {display: list-item; padding-block: 12px}
+  .quick-menu .quick {margin-top: 0}
+  .quick-menu .quick a {white-space: normal}
+  .period .row > a {padding-block: 10px}
   .tiles {gap: 6px}
   .totals .tile {padding: 12px; grid-template-rows: 1fr auto; align-items: start}
   .totals .tile b {font-size: 26px}
@@ -369,3 +401,27 @@ table small {display: block; font-size: 13px; margin-top: 4px}
 .guide-grid textarea {line-height:1.5; min-height:128px; field-sizing:content}
 .article-list article a.reader-link {font-size:14px}
 #result-sources {scroll-margin-top:100px}
+.counts td:not(:first-child) a {display:inline-flex; min-width:32px; justify-content:flex-end; padding-block:4px; color:var(--accent); text-decoration:underline; text-decoration-color:var(--edge)}
+.matrix-filters {margin-bottom:18px}
+.matrix-filters label {flex:1 1 152px; min-width:0}
+.matrix-filters label:first-child {flex-grow:2}
+.matrix.focused {scroll-padding:54px 0}
+.matrix.focused table {min-width:0}
+.matrix.focused tr > :first-child {width:48%; overflow-wrap:anywhere}
+.matrix.focused td {padding:8px 12px}
+.matrix.focused .cell {max-width:230px}
+.matrix.focused .criterion-note {display:block}
+.matrix.focused .criterion-note p {text-align:left}
+.matrix-tools button {white-space:nowrap}
+.matrix-tools+ [role=alert] {color:var(--warning); font-weight:600}
+@media(max-width:767px){
+  .matrix-filters {gap:8px}
+  .matrix-filters label:first-child {flex-basis:100%}
+  .matrix-filters .row {flex-grow:1}
+  .matrix-filters .row button {flex-grow:1}
+  .matrix.focused td {padding-inline:6px}
+  .matrix.focused .criterion-note summary {font-size:13px}
+  .matrix-tools {gap:8px}
+  .matrix-tools button {padding-inline:9px}
+  .counts :is(td,th) {overflow-wrap:anywhere}
+}

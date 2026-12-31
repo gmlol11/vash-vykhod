@@ -1,5 +1,6 @@
 import json
 
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -9,9 +10,9 @@ from django.utils import timezone
 
 from .access import can, desk
 from .card import Conflict
-from .catalog import back, select_catalog
+from .catalog import back, filter_error, select_catalog
 from .criteria import CODES, STATES
-from .models import Assessment, Change
+from .models import Assessment, Change, Production
 
 
 def values(a):
@@ -100,10 +101,12 @@ def apply_assessments(changes, actor):
 
 
 @transaction.atomic
-def undo_batch(op, actor):
+def undo_batch(op, actor, pid=None):
     if not can(actor, "edit"):
         raise PermissionDenied
     record = Change.objects.get(pk=op, kind="matrix", actor=actor)
+    if pid and not single_title(record, pid):
+        raise ValueError("Операция затрагивает другие постановки. Откройте общую матрицу.")
     pids = set(
         Assessment.objects.filter(pk__in=record.after).values_list(
             "production_id", flat=True
@@ -151,16 +154,27 @@ def published_codes(pid, show):
     }
 
 
+def single_title(change, pid):
+    return Assessment.objects.filter(pk__in=change.after, production_id=pid).count() == len(change.after)
+
+
 @desk()
 def matrix(request):
+    pid = request.GET.get("pid")
     if request.method == "POST":
         try:
             body = json.loads(request.body)
+            if not isinstance(body, dict):
+                raise ValueError("Проверьте данные операции")
+            if pid and "changes" in body and any(c["pid"] != pid for c in body["changes"]):
+                raise ValueError("В карточке можно изменить только одну постановку.")
             op = (
-                undo_batch(body["undo"], request.user)
+                undo_batch(body["undo"], request.user, pid)
                 if "undo" in body
                 else apply_assessments(body["changes"], request.user)
             )
+            messages.success(request, "Операция отменена." if "undo" in body else
+                             f"Сохранено оценок · {len(body['changes'])}")
             return JsonResponse({"operation": op})
         except Conflict:
             return JsonResponse(
@@ -184,18 +198,36 @@ def matrix(request):
                 },
                 status=400,
             )
-    qs = select_catalog(request.GET, timezone.now()).prefetch_related("assessments__criterion")
-    if request.GET.get("pid"):
-        qs = qs.filter(pk=request.GET["pid"])
+    params = request.GET.copy()
+    if pid and Production.objects.filter(pk=pid, archived=True).exists():
+        params["archive"] = "1"
+    qs = select_catalog(params, timezone.now()).prefetch_related("assessments__criterion")
+    if pid:
+        qs = qs.filter(pk=pid)
+    focus = params.get("focus") if not pid and params.get("focus") in CODES else ""
+    criteria = {"criterion_id": focus} if focus else {}
+    mark = params.get("mark") or (params.get("view") if params.get("view") in STATES else "")
+    if mark:
+        criteria.update(proposed=mark, decision={})
+    elif params.get("view") == "suggested":
+        criteria.update(proposed="Да")
+    elif params.get("view") == "approved":
+        criteria.update(published__status="Да")
+    matching_cells = None
+    if "proposed" in criteria or "published__status" in criteria:
+        selected = Assessment.objects.filter(**criteria)
+        qs = qs.filter(pk__in=selected.values("production_id"))
+        matching_cells = selected.filter(production__in=qs).count()
     page = Paginator(qs, 25).get_page(request.GET.get("page"))
     for p in page:
         cells = {a.criterion_id: a for a in p.assessments.all()}
-        p.cells = [(k, cells[k]) for k in CODES if k in cells]
-    params = request.GET.copy()
+        p.cells = [(k, cells[k]) for k in ((focus,) if focus else CODES) if k in cells]
     params.pop("page", None)
     last = Change.objects.filter(
         actor=request.user, kind__in=["matrix", "undone"]
     ).last()
+    if last and (last.kind != "matrix" or (pid and not single_title(last, pid))):
+        last = None
     return render(
         request,
         "matrix.html",
@@ -204,8 +236,13 @@ def matrix(request):
             back=back(request),
             codes=CODES,
             states=STATES,
+            focus=focus, mark=mark,
+            focus_label=CODES.get(focus),
+            keep=[(k, v) for k, values in params.lists() if k not in ("q", "focus", "mark", "view") for v in values],
+            matching_cells=matching_cells,
+            error=filter_error(params),
             query=params.urlencode(),
             publisher=can(request.user, "publish"),
-            last=last.pk if last and last.kind == "matrix" else None,
+            last=last,
         ),
     )

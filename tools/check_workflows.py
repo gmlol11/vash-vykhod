@@ -243,6 +243,62 @@ class WorksCases(DeskCase):
         self.assertEqual(len({w["id"] for w in works}), 2)
 
 
+class QueueCases(DeskCase):
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def test_published_without_dates_and_calendar_controls(self):
+        self.show.active = False
+        self.show.save()
+        home = self.client.get("/desk/")
+        link = next(c for c in home.context["cards"] if "pub=yes" in c.href and "shows=none" in c.href)
+        self.assertEqual(link.value, 1)
+        self.assertEqual(self.client.get(link.href).context["page"].paginator.count, 1)
+        self.assertContains(self.client.get("/desk/shows/"), 'name="from"')
+        self.assertContains(self.client.get("/desk/catalog/?from=2027-01-03&to=2027-01-01"), "Конец периода")
+
+    def test_show_price_status_and_exact_anchor(self):
+        self.show.checked = timezone.now() - timedelta(days=4)
+        self.show.high = None
+        self.show.save()
+        result = self.client.get("/desk/shows/?q=Сад")
+        self.assertContains(result, "Устарели")
+        self.assertContains(result, f"#show-{self.show.pk}")
+        self.assertContains(result, "Сцена")
+        self.assertNotContains(result, "до  ₽")
+        self.assertContains(self.client.get("/desk/catalog/garden/"), f'id="show-{self.show.pk}"')
+        self.assertEqual(self.client.get("/desk/shows/?shows=fresh").context["page"].paginator.count, 0)
+
+    def test_create_opens_card_and_archive_respects_revision(self):
+        url = "/desk/catalog/?q=Сад"
+        result = self.client.post(url, {"title": "Сон", "theatre": "Сцена"})
+        added = Production.objects.get(title="Сон")
+        self.assertTrue(result.url.startswith(f"/desk/catalog/{added.pk}/"))
+        conflict = self.client.post(url, {"pid": self.p.pk, "revision": 8, "archive": 1})
+        self.assertContains(conflict, "обновите", status_code=409)
+        self.p.refresh_from_db()
+        self.assertFalse(self.p.archived)
+
+    def test_matrix_queue_counts_cells_and_never_undoes_other_plays_from_card(self):
+        from curator.models import Assessment, Change, Criterion
+        other = Production.objects.create(pk="field", title="Поле", theatre=self.p.theatre, work=self.p.work)
+        cells = []
+        for i, code in enumerate(("classic", "avant")):
+            c, _ = Criterion.objects.get_or_create(pk=code, defaults={"name": code, "order": i})
+            for p in (self.p, other):
+                cells.append(Assessment.objects.create(production=p, criterion=c, proposed="Проверить"))
+        row = Change.objects.create(actor=self.user, kind="matrix", after={str(a.pk): {} for a in cells})
+        page = self.client.get("/desk/matrix/?mark=Проверить")
+        self.assertEqual(page.context["matching_cells"], 4)
+        self.assertContains(page, 'id="undo"')
+        self.assertContains(page, 'data-count="4"')
+        self.assertNotContains(self.client.get("/desk/matrix/?pid=garden"), 'id="undo"')
+        response = self.client.post("/desk/matrix/?pid=garden", {"undo": row.pk}, content_type="application/json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("другие постановки", response.json()["error"])
+        self.assertContains(self.client.get("/desk/matrix/?pid=field&archive=1"), "Матрица критериев")
+
+
 class EditingCases(DeskCase):
     card = "/desk/catalog/garden/"
     prep = "/desk/prep/garden/"
