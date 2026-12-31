@@ -6,7 +6,7 @@ from django.db.models import Count, Max, Min, Q
 from django.shortcuts import render
 from django.utils import timezone
 
-from .access import desk
+from .access import can, desk
 from .catalog import filter_error, select_catalog, show_filter
 from .metrics import demand
 from .models import Assessment, Change, Show, Theatre
@@ -19,24 +19,31 @@ class Counter:
     value: int
     unit: str
     href: str
+    task: bool
+    upcoming: bool
 
 
 def counters(filters, now):
     base = {k: filters[k] for k in ("from", "to", "theatre") if filters.get(k)}
     cards = []
     period = "from" in base or "to" in base
-    for label, extra in [
-        ("Постановки с показами" if period else "Все постановки", {}),
-        ("Будущие показы", {"shows": "yes"}),
-        ("Сверить Ticketland", {"status": "На сверке"}),
-        ("Расхождения возраста", {"age_check": "Расхождение"}),
-        ("Проверить оценки", {"mark": "Проверить"}),
-        ("Без подготовки", {"prep": "Нет текста", "shows": "yes", "sort": "date"}),
-        ("Устаревшие данные о билетах", {"shows": "stale"}),
-        ("Постановки с билетами", {"shows": "fresh"}),
-        ("Опубликовано с датами" if period else "Опубликовано", {"pub": "yes"}),
-        ("Без дат в периоде" if period else "Опубликовано без показов", {"pub": "yes", "shows": "none"}),
-    ]:
+    totals = {
+        "Постановки с показами" if period else "Все постановки": {},
+        "Будущие показы": {"shows": "yes"},
+        "Устаревшие данные о билетах": {"shows": "stale"},
+        "Постановки с билетами": {"shows": "fresh"},
+        "Опубликовано с датами" if period else "Опубликовано": {"pub": "yes"},
+        "Опубликовано без дат в периоде" if period else "Опубликовано без показов": {"pub": "yes", "shows": "none"},
+    }
+    tasks = {
+        "Сверить Ticketland": {"status": "На сверке"},
+        "Расхождения возраста": {"age_check": "Расхождение"},
+        "Проверить оценки": {"mark": "Проверить"},
+        "Без подготовки": {"prep": "Нет текста", "shows": "yes", "sort": "date"},
+        "Уточнить возраст": {"missing": "age", "shows": "yes", "sort": "date"},
+        "Уточнить длительность": {"missing": "minutes", "shows": "yes", "sort": "date"},
+    }
+    for label, extra in (totals | tasks).items():
         params = {**base, **extra}
         qs = select_catalog(params, now, summary=True)
         if label == "Проверить оценки":
@@ -56,7 +63,8 @@ def counters(filters, now):
             unit = "постановок"
             target = "catalog"
         cards.append(
-            Counter(label, count, unit, f"/desk/{target}/?" + urlencode(params))
+            Counter(label, count, unit, f"/desk/{target}/?" + urlencode(params),
+                    label in tasks, extra.get("shows") == "yes")
         )
     return cards
 
@@ -89,6 +97,7 @@ def dashboard(request):
         "dashboard.html",
         dict(
             demand=demand(),
+            manage=can(request.user, "manage"),
             cards=counters(filters, now),
             error=filter_error(filters),
             marks=marks,

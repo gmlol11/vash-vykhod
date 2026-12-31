@@ -1,8 +1,35 @@
 {% extends "base.html" %}{% block title %}Ticketland{% endblock %}{% block content %}
-<h1>Обновление афиши</h1><section class="panel stack">
-{% if checked %}<p>Последняя проверка · {{ checked|date:"j E, H:i" }} мск</p>{% endif %}
-{% if expired %}<strong>Расписание требует обновления</strong>{% else %}<p>Данные действуют до {{ expires|date:"j E, H:i" }} мск</p>{% endif %}
-{% if runs.0.kind == 'sync_error' %}<p class="notice">Не удалось обновить расписание. Предыдущие данные сохранены. Повторите попытку.</p>{% endif %}
-<form id="sync" method="post">{% csrf_token %}<button>Обновить из Ticketland</button></form>
-<p role="status">Показы без свежего подтверждения исключаются из новых предложений. Обновление может занять несколько минут.</p></section><h2 class="section-title">Журнал обновлений</h2>
-{% for run in runs %}<p class="panel">{{ run.at }} · {% if run.after.applied %}Показов {{ run.after.count }}, новых {{ run.after.created }}{% else %}{{ run.after.reason }}{% endif %}</p>{% empty %}<p>Обновлений после импорта пока нет.</p>{% endfor %}{% endblock %}
+<div class="row heading"><h1>Обновление афиши</h1><a href="/desk/shows/">Все показы →</a></div>
+<div class="stack">
+  {% if runs.0.kind == 'sync_error' %}<p role="alert" class="notice">Не удалось обновить расписание. Предыдущие данные сохранены. Повторите попытку. Подробности в журнале.</p>{% endif %}
+  <div class="grid workspace-grid">
+    <section class="panel">
+      <h2>Билеты Ticketland</h2>
+      {% if checked %}<p>Последняя проверка · {{ checked|date:"j E Y, H:i" }} мск</p>{% endif %}
+      {% if expired %}<p class="notice">Расписание требует обновления</p>{% else %}<p>Данные действуют до {{ expires|date:"j E Y, H:i" }} мск</p>{% endif %}
+      <form id="sync" method="post">{% csrf_token %}<button>Обновить из Ticketland</button></form>
+      <p class="muted" role="status">Обновление может занять несколько минут. Показы без свежего подтверждения билетов исключаются из новых предложений.</p>
+    </section>
+    <section class="panel">
+      <h2>Проверить афишу</h2>
+      <nav class="queue" aria-label="Списки для сверки">
+        <a class="bar tile" href="/desk/shows/?shows=fresh">Показы с билетами <span aria-hidden="true">→</span></a>
+        <a class="bar tile" href="/desk/shows/?shows=stale">Устаревшие данные о билетах <span aria-hidden="true">→</span></a>
+        <a class="bar tile" href="/desk/catalog/?pub=yes&amp;shows=none">Опубликовано без показов <span aria-hidden="true">→</span></a>
+        <a class="bar tile" href="/desk/catalog/?status=На+сверке">Постановки на сверке <span aria-hidden="true">→</span></a>
+      </nav>
+    </section>
+  </div>
+  <section class="panel">
+    <h2>Журнал обновлений</h2>
+    <p class="muted">Здесь указано время завершения загрузки и число показов из выгрузки. В афише видны только будущие показы. Время московское.</p>
+    {% for run in runs %}
+      <div class="sync-entry">
+        <time datetime="{{ run.at|date:'c' }}">{{ run.at|date:"d.m.Y H:i" }}</time>
+        {% if run.after.applied %}<span>Загружено показов · {{ run.after.count }}</span><span>Из них новых · {{ run.after.created }}</span>
+        {% else %}<strong>Загрузка не удалась</strong><details><summary>Технические подробности</summary>{{ run.after.reason }}</details>{% endif %}
+      </div>
+    {% empty %}<p>Обновлений после импорта пока нет.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

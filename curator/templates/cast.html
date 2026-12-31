@@ -1,1 +1,14 @@
-{% if publisher %}<details><summary>Состав на эту дату</summary><form method="post" class="stack" action="/desk/catalog/{{ p.pk }}/cast/">{% csrf_token %}<input type="hidden" name="show" value="{{ s.pk }}"><input type="hidden" name="revision" value="{{ p.revision }}"><label>Подтверждённый исполнитель<input name="artist" value="{{ s.cast }}"></label><label>Источник<input required name="reason"></label><button>Сохранить состав</button></form></details>{% endif %}
+{% if publisher %}
+<details {% if retry %}open{% endif %}>
+  <summary>Состав на эту дату</summary>
+  <form method="post" class="stack" action="/desk/catalog/{{ p.pk }}/cast/" data-protect {% if retry %}data-unsaved{% if conflict %} data-confirm="Сохранить ваши данные вместо текущего состава?"{% endif %}{% endif %}>
+    {% csrf_token %}
+    <input type="hidden" name="show" value="{{ s.pk }}">
+    <input type="hidden" name="revision" value="{{ p.revision }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <label>Подтверждённый исполнитель<input name="artist" value="{% if retry %}{{ request.POST.artist }}{% else %}{{ s.cast }}{% endif %}"></label>
+    <label>Источник<input required name="reason" value="{% if retry %}{{ request.POST.reason }}{% endif %}"></label>
+    <button>Сохранить состав</button>
+  </form>
+</details>
+{% endif %}

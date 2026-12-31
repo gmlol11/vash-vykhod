@@ -18,18 +18,18 @@
     <section class="panel totals">
       <div class="row heading"><h2>Афиша{% if request.GET.from or request.GET.to %} за период{% endif %}</h2><a href="/desk/catalog/?{{ params }}">Открыть каталог →</a></div>
       <div class="tiles">
-        {% for c in cards %}{% if forloop.counter <= 2 or forloop.counter >= 7 %}
+        {% for c in cards %}{% if not c.task %}
           <a class="tile" href="{{ c.href }}"><strong>{{ c.label }}</strong><b>{{ c.value }}</b></a>
         {% endif %}{% endfor %}
       </div>
     </section>
     <section class="panel queue">
       <h2>Задачи куратора</h2>
-      {% for c in cards|slice:"2:6" %}
+      {% for c in cards %}{% if c.task %}
         <a class="tile bar" href="{{ c.href }}">
-          <span>{{ c.label }}{% if c.unit == "ячеек" %} <small>(ячейки)</small>{% elif c.label == "Без подготовки" %} <small>(есть показы)</small>{% endif %}</span><b>{{ c.value }}</b><span aria-hidden="true">→</span>
+          <span>{{ c.label }}{% if c.unit == "ячеек" %} <small>(ячейки)</small>{% elif c.upcoming %} <small>(есть показы)</small>{% endif %}</span><b>{{ c.value }}</b><span aria-hidden="true">→</span>
         </a>
-      {% endfor %}
+      {% endif %}{% endfor %}
     </section>
   </div>
   <div class="grid">
@@ -46,6 +46,17 @@
     </section>
     <div class="stack">
       <section class="panel" id="demand"><h2>Предпочтения зрителей</h2><p class="over">Запросы за всё время · без проверок куратора</p>{% include 'demand.html' %}</section>
+      {% if manage %}
+        <section class="panel">
+          <h2>Управление доступом</h2>
+          {% if user.is_staff and perms.auth.view_user or user.is_staff and perms.auth.view_group %}
+            {% if perms.auth.view_user %}<a class="bar" href="{% url 'admin:auth_user_changelist' %}">Пользователи <span aria-hidden="true">→</span></a>{% endif %}
+            {% if perms.auth.view_group %}<a class="bar" href="{% url 'admin:auth_group_changelist' %}">Группы и права <span aria-hidden="true">→</span></a>{% endif %}
+          {% else %}
+            <p>У этой учётной записи нет доступа к управлению пользователями и группами Django. Роль администратора кабинета и системные права выдаются отдельно.</p>
+          {% endif %}
+        </section>
+      {% endif %}
       <section class="panel">
         <h2>Театры</h2>
         {% for t in theatres %}

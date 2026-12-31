@@ -1,4 +1,5 @@
 import json
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -6,14 +7,15 @@ from django.db import transaction
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from .access import can, desk
-from .articles import FORMATS, safe_url
+from .articles import FORMATS, is_ticketland_url, safe_url
 from .catalog import back, number, with_prep_status
 from .catalog_import import instant, source_show
 from .models import Change, Production, Show, SourceLink
 from .profile import INTERESTS, MOTIVES
-from .ticketland import fresh
+from .ticketland import fresh, usable
 
 TRAITS = {"interests": ("Интересы", INTERESTS), "motives": ("Мотивы", MOTIVES)}
 
@@ -126,7 +128,7 @@ def link_fields(link):
 
 
 @transaction.atomic
-def decide_link(pid, candidate_id, accept, actor, revision=None):
+def decide_link(pid, candidate_id, accept, actor, revision=None, *, page_only=False):
     if not can(actor, "publish"):
         raise PermissionDenied
     p = get_object_or_404(Production.objects.select_for_update(), pk=pid)
@@ -134,6 +136,8 @@ def decide_link(pid, candidate_id, accept, actor, revision=None):
         raise Conflict
     link = get_object_or_404(SourceLink, pk=candidate_id, production=p)
     old = link_fields(link)
+    if page_only and (accept or link.confirmed or link.event_id or not is_ticketland_url(link.data.get("url"))):
+        raise ValueError("Нельзя подтвердить страницу. Проверьте адрес и сведения о событии.")
     if accept:
         if (
             not link.event_id
@@ -153,7 +157,9 @@ def decide_link(pid, candidate_id, accept, actor, revision=None):
             if not p.shows.filter(external_id=s.external_id).exists():
                 s.save()
     link.confirmed = accept
-    link.status = ("XML" if p.shows.exists() else "Карточка") if accept else "Отклонено"
+    link.status = "Карточка" if page_only else "Отклонено"
+    if accept:
+        link.status = "XML" if p.shows.exists() else "Карточка"
     link.save()
     log(p, actor, "link", old, link_fields(link), "Сверка Ticketland")
     return link
@@ -210,18 +216,20 @@ def card(request, pid):
         try:
             if action == "undo":
                 undo(pid, rev, request.user)
-            elif action in ["accept", "reject"]:
+            elif action in ["accept", "reject", "page"]:
                 decide_link(
                     pid,
                     number(f.get("candidate")),
                     action == "accept",
                     request.user,
                     rev,
+                    page_only=action == "page",
                 )
             else:
                 edit_card(pid, f, rev, request.user)
             messages.success(request, {"publish": "Карточка опубликована.", "undo": "Предыдущая версия восстановлена.",
                                        "accept": "Связь с Ticketland подтверждена.",
+                                       "page": "Страница подтверждена. Показов из выгрузки пока нет.",
                                        "reject": "Связь с Ticketland снята."}.get(action, "Правки сохранены в карточке."))
             return redirect(request.get_full_path())
         except Conflict:
@@ -232,7 +240,9 @@ def card(request, pid):
             field = getattr(exc, "field", "")
     p = get_object_or_404(with_prep_status(Production.objects.select_related("theatre", "link", "work")), pk=pid)
     review_url = (p.details.get("age_review") or p.details.get("schedule_review") or {}).get("url")
-    submitted = request.POST if error and request.POST.get("action") not in ("undo", "accept", "reject") else {}
+    submitted = request.POST if error and request.POST.get("action") not in ("undo", "accept", "reject", "page") else {}
+    link = getattr(p, "link", None)
+    seller = link.data.get("url") if link else None
     values = {k: submitted.get(k, getattr(p, k)) for k in FIELDS[:4]}
     details = editable_details(p)
     now = timezone.now()
@@ -241,6 +251,7 @@ def card(request, pid):
         show.past = show.start <= now
         show.stale = not fresh(show, now)
     shows.sort(key=lambda s: (s.past, not s.active, -s.start.timestamp() if s.past else s.start.timestamp()))
+    upcoming = [s for s in shows if s.active and link and link.confirmed and not s.past]
     traits = []
     for key, (label, options) in TRAITS.items():
         chosen = trait_values(submitted, key, details)
@@ -255,21 +266,20 @@ def card(request, pid):
             p=p,
             back=back(request),
             official=review_url if safe_url(review_url) else "",
+            seller=seller if is_ticketland_url(seller) else "",
             error=error,
             values=values, traits=traits, field=field, conflict=conflict, submitted=submitted,
             extras=[(k, v, submitted.get(k, details.get(k, ""))) for k, v in EXTRA.items()],
             publisher=can(request.user, "publish"),
             shows=shows,
-            upcoming=sum(s.active and p.link.confirmed and not s.past for s in shows),
+            upcoming=len(upcoming),
+            available=sum(usable(s, now) for s in upcoming),
+            stale=any(s.stale for s in upcoming),
             history=list(card_history(p)),
             previous=p.changes.filter(kind__in=["card", "link"]).order_by("-pk").first(),
         ),
         status=409 if error else 200,
     )
-
-
-from django.http import HttpResponse
-from django.views.decorators.http import require_POST
 
 
 @desk("publish")
@@ -278,15 +288,19 @@ from django.views.decorators.http import require_POST
 def update_cast(request, pid):
     p = get_object_or_404(Production.objects.select_for_update(), pk=pid)
     f = request.POST
-    if number(f.get("revision")) != p.revision:
-        return HttpResponse(
-            "Карточка уже изменилась. Откройте свежую версию.", status=409
-        )
     show = get_object_or_404(
         Show.objects.select_for_update(), production=p, pk=number(f.get("show"))
     )
-    if not f.get("reason", "").strip():
-        return HttpResponseBadRequest("Нужен источник сведений о составе")
+    origin = back(request)
+    target = f"/desk/catalog/{pid}/?" + urlencode({"back": origin}) + f"#show-{show.pk}"
+    conflict = number(f.get("revision")) != p.revision
+    if conflict or not f.get("reason", "").strip():
+        return render(request, "action_error.html", {
+            "title": "Состав не сохранён", "target": target, "label": "Вернуться к показу",
+            "error": ("Карточка уже изменилась. Сравните состав перед сохранением." if conflict
+                      else "Укажите источник сведений о составе."),
+            "p": p, "s": show, "publisher": True, "back": origin, "conflict": conflict,
+        }, status=409 if conflict else 400)
     old = {"show": show.pk, "artist": show.cast}
     show.cast = f.get("artist", "").strip()
     show.save(update_fields=["cast"])
@@ -298,6 +312,7 @@ def update_cast(request, pid):
         "cast",
         old,
         {"show": show.pk, "artist": show.cast},
-        f["reason"],
+        f["reason"].strip(),
     )
-    return redirect(f"/desk/catalog/{pid}/#shows")
+    messages.success(request, "Состав на выбранную дату сохранён.")
+    return redirect(target)

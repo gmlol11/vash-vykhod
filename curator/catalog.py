@@ -5,16 +5,17 @@ from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Case, Count, Exists, F, Min, OuterRef, Q, TextField, Value, When
+from django.db.models import Case, Count, Exists, F, Min, OuterRef, Q, Subquery, TextField, Value, When
 from django.db.models.functions import Lower, Replace
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from .access import desk
+from .access import can, desk
 from .criteria import CODES
 from .models import (
     ArticleVariant,
@@ -133,6 +134,8 @@ def select_catalog(filters, now, *, summary=False):
     ]:
         if number(f.get(k)) is not None:
             qs = qs.filter(**{op: int(f[k])})
+    if f.get("missing") in ("age", "minutes"):
+        qs = qs.filter(**{f["missing"] + "__isnull": True})
     if f.get("stage"):
         qs = qs.filter(stage__icontains=f["stage"])
     if f.get("status"):
@@ -172,6 +175,9 @@ def select_catalog(filters, now, *, summary=False):
         qs.annotate(
             upcoming=Count("shows", distinct=True, filter=active),
             nearest=Min("shows__start", filter=active),
+            nearest_price=Subquery(
+                dates.filter(production_id=OuterRef("pk")).order_by("start", "pk").values("low")[:1]
+            ),
             price_from=Min("shows__low", filter=active),
         )
         .order_by(
@@ -236,12 +242,18 @@ def catalog(request, export=False):
     page = Paginator(rows, 30).get_page(request.GET.get("page"))
     params = request.GET.copy()
     params.pop("page", None)
+    quick = params.copy()
+    for key in ("pub", "shows", "status", "age_check", "without", "prep", "archive", "missing", "mark"):
+        quick.pop(key, None)
     return render(
         request,
         "catalog.html",
         dict(
             page=page,
             error=error or filter_error(request.GET),
+            create_error=error if not request.POST.get("pid") else "",
+            quick=quick.urlencode() + "&" if quick else "",
+            publisher=can(request.user, "publish"),
             f=request.GET,
             active_filters=sum(bool(v) for k, v in params.items() if k != "sort"),
             query=params.urlencode(),
@@ -260,6 +272,8 @@ def mutate(request):
     f = request.POST
     if f.get("pid"):
         p = get_object_or_404(Production.objects.select_for_update(), pk=f["pid"])
+        if p.published and not can(request.user, "publish"):
+            raise PermissionDenied
         if f.get("archive") not in ("0", "1") or number(f.get("revision")) != p.revision:
             raise ValueError("Карточка изменилась. Перед сменой статуса обновите каталог.")
         previous = p.archived

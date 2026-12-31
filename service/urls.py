@@ -4,6 +4,11 @@ from django.urls import path
 
 from curator.dashboard import dashboard, shows
 
+admin.site.site_header = "Ваш выход · Администрирование"
+admin.site.site_title = "Ваш выход"
+admin.site.index_title = "Управление доступом"
+admin.site.site_url = "/desk/"
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("desk/login/", LoginView.as_view(template_name="login.html")),

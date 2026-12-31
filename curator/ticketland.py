@@ -229,10 +229,10 @@ def refresh_if_due():
 def sync_view(request):
     if request.method == "POST":
         report = refresh()
-        messages.info(
-            request,
-            f"Обновлено показов · {report.count}" if report.applied else report.reason,
-        )
+        if report.applied:
+            messages.success(request, f"Обновлено показов · {report.count}")
+        elif report.reason == "Обновление уже идёт":
+            messages.info(request, report.reason)
         return redirect("/desk/sync/")
     checked = last_check()
     expires = checked + timedelta(hours=settings.FEED_TTL) if checked else None

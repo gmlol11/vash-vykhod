@@ -1,4 +1,5 @@
 const params = new URLSearchParams(location.search)
+if (document.getElementById("create-error")) document.getElementById("new-play").showModal()
 for (const select of document.querySelectorAll("select")) {
   if (params.get(select.name)) select.value = params.get(select.name)
 }

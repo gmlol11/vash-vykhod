@@ -58,6 +58,10 @@ def safe_url(url):
         return False
 
 
+def is_ticketland_url(url):
+    return safe_url(url) and urlsplit(url).hostname in ("www.ticketland.ru", "ticketland.ru")
+
+
 def article_options(p):
     recommended, manual = [], []
     tags = {a.criterion_id: a for a in p.assessments.all()}
@@ -112,7 +116,7 @@ def identity(p):
         return name, ""
     data = link.data
     url = data.get("url")
-    if not safe_url(url) or urlsplit(url).hostname not in ("www.ticketland.ru", "ticketland.ru"):
+    if not is_ticketland_url(url):
         return name, ""
     fields = {k: str(data.get(k) or "")[:200] for k in ("venue", "organizer", "ticketlandTitle")}
     fields["url"] = urlsplit(url)._replace(query="", fragment="").geturl()

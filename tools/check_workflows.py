@@ -247,6 +247,55 @@ class QueueCases(DeskCase):
     def setUp(self):
         self.client.force_login(self.user)
 
+    def test_account_links_require_actual_admin_access(self):
+        from django.contrib.auth.models import Group
+
+        page = self.client.get("/desk/")
+        for path in ("/admin/auth/user/", "/admin/auth/group/"):
+            self.assertContains(page, f'href="{path}"')
+            self.assertContains(self.client.get(path), 'href="/desk/"')
+        self.user.is_superuser = self.user.is_staff = False
+        self.user.save()
+        self.user.groups.add(Group.objects.get_or_create(name="administrator")[0])
+        view = self.client.get("/desk/")
+        self.assertNotContains(view, 'href="/admin/')
+        self.assertContains(view, "У этой учётной записи нет доступа")
+        self.assertEqual(self.client.get("/admin/auth/user/").status_code, 302)
+
+    def test_failed_sync_keeps_diagnostic_in_history_and_does_not_change_schedule(self):
+        from curator.ticketland import failed
+
+        report = failed("partial character <xml>")
+        with patch("curator.ticketland.refresh", return_value=report):
+            page = self.client.post("/desk/sync/", follow=True)
+        self.assertContains(page, "Предыдущие данные сохранены", count=1)
+        self.assertContains(page, "partial character &lt;xml&gt;", count=1)
+        self.assertContains(page, "Технические подробности")
+        self.assertContains(page, "/desk/catalog/?pub=yes&amp;shows=none")
+        self.assertEqual(self.client.get("/desk/shows/").context["page"].paginator.count, 1)
+
+    def test_closest_show_and_lowest_price_respect_the_same_filter(self):
+        later = Show.objects.create(
+            production=self.p, start=self.show.start + timedelta(days=2),
+            checked=timezone.now(), tickets=9, low=300, external_id="later",
+            url="https://www.ticketland.ru/show/later/",
+        )
+        response = self.client.get("/desk/catalog/")
+        row = response.context["page"][0]
+        self.assertEqual((row.nearest, row.nearest_price, row.price_from), (self.show.start, 500, 300))
+        self.assertContains(response, "500&nbsp;₽ на эту дату")
+        row = self.client.get("/desk/catalog/?price=400").context["page"][0]
+        self.assertEqual((row.nearest, row.nearest_price, row.price_from), (later.start, 300, 300))
+
+    def test_missing_data_links_do_not_flag_zero_age(self):
+        self.p.age = 0
+        self.p.save()
+        cards = self.client.get("/desk/").context["cards"]
+        missing = {c.href.split("missing=")[1].split("&")[0]: c for c in cards if "missing=" in c.href}
+        self.assertEqual({k: c.value for k, c in missing.items()}, {"age": 0, "minutes": 1})
+        for card in missing.values():
+            self.assertEqual(self.client.get(card.href).context["page"].paginator.count, card.value)
+
     def test_published_without_dates_and_calendar_controls(self):
         self.show.active = False
         self.show.save()
@@ -258,6 +307,12 @@ class QueueCases(DeskCase):
         self.assertContains(self.client.get("/desk/catalog/?from=2027-01-03&to=2027-01-01"), "Конец периода")
 
     def test_show_price_status_and_exact_anchor(self):
+        card = "/desk/catalog/garden/"
+        self.assertContains(self.client.get(card), "Показов с билетами · 1")
+        self.show.tickets = 0
+        self.show.save()
+        self.assertContains(self.client.get(card), "Нет подтверждённых мест")
+        self.show.tickets = 9
         self.show.checked = timezone.now() - timedelta(days=4)
         self.show.high = None
         self.show.save()
@@ -266,11 +321,15 @@ class QueueCases(DeskCase):
         self.assertContains(result, f"#show-{self.show.pk}")
         self.assertContains(result, "Сцена")
         self.assertNotContains(result, "до  ₽")
-        self.assertContains(self.client.get("/desk/catalog/garden/"), f'id="show-{self.show.pk}"')
+        self.assertContains(self.client.get(card), f'id="show-{self.show.pk}"')
+        self.assertContains(self.client.get(card), "Пора обновить остатки")
         self.assertEqual(self.client.get("/desk/shows/?shows=fresh").context["page"].paginator.count, 0)
 
     def test_create_opens_card_and_archive_respects_revision(self):
         url = "/desk/catalog/?q=Сад"
+        invalid = self.client.post(url, {"title": "   ", "theatre": "Сцена"})
+        self.assertContains(invalid, 'id="create-error"', status_code=400)
+        self.assertContains(invalid, 'value="Сцена"', status_code=400)
         result = self.client.post(url, {"title": "Сон", "theatre": "Сцена"})
         added = Production.objects.get(title="Сон")
         self.assertTrue(result.url.startswith(f"/desk/catalog/{added.pk}/"))
@@ -278,6 +337,51 @@ class QueueCases(DeskCase):
         self.assertContains(conflict, "обновите", status_code=409)
         self.p.refresh_from_db()
         self.assertFalse(self.p.archived)
+
+    def test_quick_filters_keep_search_period_and_repeated_codes(self):
+        response = self.client.get("/desk/catalog/?q=garden&code=star&code=parents&from=2027-01-03&pub=yes&page=4")
+        self.assertContains(response, 'href="?q=garden&amp;code=star&amp;code=parents&amp;from=2027-01-03&amp;shows=fresh"')
+
+    def test_editor_can_archive_drafts_only(self):
+        from django.contrib.auth.models import Group
+
+        self.user.is_superuser = False
+        self.user.save()
+        self.user.groups.add(Group.objects.get_or_create(name="editor")[0])
+        catalog = "/desk/catalog/"
+        data = {"pid": self.p.pk, "revision": 0, "archive": 1}
+        self.assertNotContains(self.client.get(catalog), 'name="archive" value="1">В архив')
+        self.assertEqual(self.client.post(catalog, data).status_code, 403)
+        self.p.refresh_from_db()
+        self.assertFalse(self.p.archived)
+        self.p.published = {}
+        self.p.save()
+        self.assertEqual(self.client.post(catalog, data).status_code, 302)
+        self.assertContains(self.client.get(catalog + "garden/"), "В архиве")
+
+    def test_seller_page_review_does_not_confirm_inventory(self):
+        url = "/desk/catalog/garden/"
+        link = self.p.link
+        link.status, link.confirmed, link.event_id = "На сверке", False, ""
+        link.data = {"url": "https://www.ticketland.ru/teatry/test/garden/"}
+        link.save()
+        self.assertContains(self.client.get(url), "Подтвердить только страницу")
+        data = {"action": "page", "candidate": link.pk, "revision": 0}
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        link.refresh_from_db()
+        self.assertFalse(link.confirmed)
+        self.assertEqual(link.status, "Карточка")
+        self.assertEqual(self.client.get("/desk/shows/").context["page"].paginator.count, 0)
+        self.client.post(url, {"action": "undo", "revision": 1})
+        link.refresh_from_db()
+        self.assertEqual(link.status, "На сверке")
+        link.data = {"url": "https://www.ticketland.ru.example.com/garden/"}
+        link.save()
+        self.assertNotContains(self.client.get(url), "Подтвердить только страницу")
+        self.assertEqual(self.client.post(url, {**data, "revision": 2}).status_code, 409)
+        link.refresh_from_db()
+        self.assertFalse(link.confirmed)
+        self.assertEqual(link.status, "На сверке")
 
     def test_matrix_queue_counts_cells_and_never_undoes_other_plays_from_card(self):
         from curator.models import Assessment, Change, Criterion
@@ -299,12 +403,87 @@ class QueueCases(DeskCase):
         self.assertContains(self.client.get("/desk/matrix/?pid=field&archive=1"), "Матрица критериев")
 
 
+class RecommendationDesk(DeskCase):
+    url = "/desk/recommendations/"
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def test_bad_profile_preserves_manual_inputs(self):
+        form = {"profile": "manual", "start": "2027-01-03", "end": "2027-01-01", "age": 0}
+        response = self.client.post(self.url, form)
+        self.assertContains(response, 'id="scenario"', status_code=400)
+        self.assertContains(response, 'value="2027-01-03"', status_code=400)
+        self.assertContains(response, "Конец периода раньше начала", status_code=400)
+        self.assertContains(self.client.get(self.url + "?run=wrong"), "запрос", status_code=400)
+
+    def test_new_profile_and_zero_weights_after_replay(self):
+        first = self.client.post(self.url, {"profile": "A"}).context["run"]
+        second = self.client.post(self.url + "?run=" + str(first.pk), {"profile": "B"})
+        run = second.context["run"]
+        self.assertNotEqual(run.pk, first.pk)
+        self.assertEqual(run.profile["interests"], ["space"])
+        self.assertNotContains(second, "Сравнение весов")
+        self.assertContains(second, 'href="#rules"')
+        change = self.client.post(self.url, {"run": str(run.pk), "group": 0, "motive": 6, "interest": 4})
+        self.assertContains(change, "Сравнение весов")
+        self.assertContains(change, f"run%3D{run.pk}%26group%3D0")
+        for field, weight in (("group", 0), ("motive", 6), ("interest", 4)):
+            self.assertContains(change, f'name="{field}" value="{weight}"')
+        self.assertNotContains(change, self.show.start.isoformat())
+        self.assertContains(change, "Показов в снимке")
+
+    def test_exclusions_start_with_upcoming_shows_in_the_saved_snapshot(self):
+        from curator.replay import exclusions
+
+        run = self.client.post(self.url, {"profile": "A"}).context["run"]
+        row = run.snapshot["shows"][0]
+        run.snapshot["shows"].append({**row, "id": "past", "start": (self.show.start - timedelta(days=8)).isoformat()})
+        run.result["excluded"] = {row["id"]: ["age"], "past": ["age"]}
+        rejected, _ = exclusions(run, {})
+        self.assertEqual(rejected[0][2], self.show.start)
+
+    def test_rule_rollback_identifies_time_and_guards_against_other_changes(self):
+        from curator.ranking import current_rules
+        live = current_rules()
+        response = self.client.post(self.url, {"action": "publish", "base": live.pk + 1,
+                                                "group": 2, "motive": 4, "interest": 6})
+        self.assertContains(response, "версия", status_code=409)
+        self.assertEqual(current_rules().pk, live.pk)
+
+
 class EditingCases(DeskCase):
     card = "/desk/catalog/garden/"
     prep = "/desk/prep/garden/"
 
     def setUp(self):
         self.client.force_login(self.user)
+
+    def test_publishing_stale_draft_returns_to_the_editor(self):
+        from curator.models import Draft
+
+        Draft.objects.create(production=self.p, revision=2)
+        url = self.prep + "publish/"
+        data = {"revision": 1, "facts": "on", "rights": "on", "spoilers": "on", "back": "/desk/articles/"}
+        response = self.client.post(url, data)
+        self.assertContains(response, "Черновик изменился", status_code=409)
+        self.assertContains(response, self.prep + "?back=%2Fdesk%2Farticles%2F", status_code=409)
+        self.assertContains(self.client.post(url, {**data, "revision": "ф"}), "Редакция", status_code=400)
+        self.assertFalse(self.p.versions.exists())
+
+    def test_cast_conflict_preserves_both_versions_and_returns_to_exact_show(self):
+        self.show.cast = "Новая версия"
+        self.show.save()
+        data = {"show": self.show.pk, "revision": 8, "artist": "Моя версия", "reason": "Сайт театра",
+                "back": "/desk/shows/?page=2"}
+        response = self.client.post(self.card + "cast/", data)
+        for value in ("Новая версия", "Моя версия", "Сайт театра"):
+            self.assertContains(response, value, status_code=409)
+        self.show.refresh_from_db()
+        self.assertEqual(self.show.cast, "Новая версия")
+        data["revision"] = self.p.revision
+        response = self.client.post(self.card + "cast/", data)
+        self.assertRedirects(response, self.card + f"?back=%2Fdesk%2Fshows%2F%3Fpage%3D2#show-{self.show.pk}")
 
     def test_republish_preserves_staging_and_prefills_public_traits(self):
         from curator.guides import FIELDS

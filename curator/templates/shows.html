@@ -14,7 +14,7 @@
   <div class="row"><button>Найти</button><a href="/desk/shows/">Сбросить</a></div>
 </form>
 {% if error %}<p role="alert" class="notice">{{ error }}</p>{% endif %}
-<p class="calendar-key">Время московское · остатки на момент проверки{% if prices.low != None %} · от {{ prices.low|floatformat:"-2" }}{% if prices.high != None and prices.high > prices.low %} до {{ prices.high|floatformat:"-2" }}{% endif %} ₽{% endif %}</p>
+<p class="calendar-key">Время московское · остатки на момент проверки{% if prices.low != None %} · от {{ prices.low|floatformat:"-2g" }}{% if prices.high != None and prices.high > prices.low %} до {{ prices.high|floatformat:"-2g" }}{% endif %} ₽{% endif %}</p>
 <div class="scroll catalog show-list">
   <table>
     <thead><tr><th>Постановка</th><th>Начало</th><th>Цена от</th><th>Места</th><th>Проверено</th></tr></thead>
@@ -24,7 +24,7 @@
         <td><a href="/desk/catalog/{{ s.production_id }}/?back={{ request.get_full_path|urlencode }}%23s-{{ s.pk }}#show-{{ s.pk }}"><strong>{{ s.production }}</strong></a>
           <small>{{ s.production.theatre }}{% if s.production.stage %} · {{ s.production.stage }}{% endif %} · {{ s.production_id }}</small></td>
         <td data-field="Начало">{{ s.start|date:"d.m.Y H:i" }}</td>
-        <td data-field="Цена от">{% if s.low != None %}{{ s.low|floatformat:"-2" }} ₽{% else %}Нет данных{% endif %}</td>
+        <td data-field="Цена от">{% if s.low != None %}{{ s.low|floatformat:"-2g" }}&nbsp;₽{% else %}Нет данных{% endif %}</td>
         <td data-field="Места">{{ s.tickets|default_if_none:"Нет данных" }}</td>
         <td data-field="Проверено">{{ s.checked|date:"d.m.Y H:i" }}{% if s.stale %}<small class="caution">Устарели</small>{% endif %}</td>
       </tr>
