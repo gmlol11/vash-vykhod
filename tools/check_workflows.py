@@ -409,6 +409,26 @@ class RecommendationDesk(DeskCase):
     def setUp(self):
         self.client.force_login(self.user)
 
+    def test_replay_distinguishes_extra_fields_from_changed_ranking_and_price(self):
+        from curator.replay import preserves_items
+        old = [{"pid": "A", "dates": [{"id": "1", "low": 550}]}, {"pid": "B", "dates": []}]
+        new = [{"pid": "A", "age_note": "", "dates": [{"id": "1", "low": 550, "category": "parents"}]}, old[1]]
+        self.assertTrue(preserves_items(old, new))
+        self.assertFalse(preserves_items(old, new[::-1]))
+        self.assertFalse(preserves_items(old, new[1:]))
+        self.assertFalse(preserves_items(new, old))
+        new[0]["dates"][0]["low"] = 700
+        self.assertFalse(preserves_items(old, new))
+
+    def test_replay_shows_changed_explanation_without_reporting_different_shows(self):
+        run = self.client.post(self.url, {"profile": "A"}).context["run"]
+        run.result["message"] = "Историческое пояснение"
+        run.save()
+        page = self.client.get(self.url, {"run": run.pk})
+        self.assertContains(page, "Изменилось пояснение")
+        self.assertNotContains(page, "Повтор совпал с исходной выдачей")
+        self.assertNotContains(page, "Сравнение весов")
+
     def test_bad_profile_preserves_manual_inputs(self):
         form = {"profile": "manual", "start": "2027-01-03", "end": "2027-01-01", "age": 0}
         response = self.client.post(self.url, form)

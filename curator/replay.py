@@ -28,6 +28,15 @@ def replay(run_id, draft_rules=None):
     )
 
 
+def preserves_items(saved, current):
+    """New display fields are allowed. Every prior value and list position must match."""
+    if isinstance(saved, dict) and isinstance(current, dict):
+        return all(k in current and preserves_items(v, current[k]) for k, v in saved.items())
+    if isinstance(saved, list) and isinstance(current, list):
+        return len(saved) == len(current) and all(preserves_items(a, b) for a, b in zip(saved, current))
+    return saved == current
+
+
 def details(items, scores, weights):
     for item in items:
         date = item["dates"][0]
@@ -146,11 +155,14 @@ def panel(request):
             filters = dict(run=run.pk, **weights)
             history = urlencode(filters)
             filters.update({k: request.GET[k] for k in ("q", "cause") if request.GET.get(k)})
-            same = original.public_items == run.result["public_items"]
+            items = run.result["public_items"]
+            same = (preserves_items(items, original.public_items)
+                    and original.details == run.result["details"]
+                    and original.excluded == run.result["excluded"])
             context.update(
                 run=run,
                 summary=describe(run.profile),
-                rows=list(details(run.result["public_items"], run.result["details"], run.rules.weights)),
+                rows=list(details(items, run.result["details"], run.rules.weights)),
                 trial=list(details(trial.public_items, trial.details, weights)),
                 trial_message=trial.message,
                 back=request.path + "?" + history + "#result",
@@ -162,6 +174,10 @@ def panel(request):
                 shows=len(run.snapshot["shows"]),
                 eligible=len(run.result["details"]),
                 same=same,
+                extra_fields=same and items != original.public_items,
+                message_changed=run.result.get("message") != original.message,
+                replay_message=original.message,
+                trial_title="Сравнение весов" if trial is not original else "Повтор расчёта",
                 comparing=trial is not original or not same,
             )
     except (ValidationError, ValueError, TypeError) as exc:

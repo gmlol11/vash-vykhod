@@ -40,10 +40,17 @@
   <h2>Результат подбора</h2>
   <p>{% if summary %}{{ summary }} · {% endif %}зрителей {{ run.profile.seats }}{% if run.profile.budget_rub %} · {{ run.profile.budget_rub|floatformat:"-2g" }}&nbsp;₽ {% if run.profile.budget_unit == "party" %}на всех{% else %}на билет{% endif %}{% endif %}{% if run.profile.age != None %} · младшему {{ run.profile.age }} лет{% endif %}</p>
   <div class="row"><span>Постановок <b>{{ total }}</b></span><span>Показов в снимке <b>{{ shows }}</b></span><span>Подходящих показов <b>{{ eligible }}</b></span><span>Предложений <b>{{ rows|length }}</b></span><a href="#excluded">Исключено · {{ excluded }}</a></div>
-  <p class="notice">{% if same %}Повтор совпал с исходной выдачей{% else %}Расчёт по сохранённым правилам отличается от исходной выдачи{% endif %} · <a href="#rules">Изменить веса для сравнения</a></p>
+  <p class="notice">
+    {% if not same %}Расчёт по сохранённым правилам отличается от исходной выдачи.
+    {% elif extra_fields or message_changed %}Постановки, порядок, даты, баллы и исключения совпали.
+    {% else %}Повтор совпал с исходной выдачей{% endif %}
+    {% if extra_fields %}В новой выдаче есть дополнительные поля. Ниже сохранённая версия.{% endif %}
+    {% if message_changed %}Изменилось пояснение. Сейчас · {{ replay_message|default:"без пояснения" }}{% endif %}
+    · <a href="#rules">Изменить веса для сравнения</a>
+  </p>
   <div class="grid">
     {% include "replay_items.html" with heading="Исходный подбор" results=rows weights=run.rules.weights explanation=run.result.message %}
-    {% if comparing %}{% include "replay_items.html" with heading="Сравнение весов" results=trial explanation=trial_message %}{% endif %}
+    {% if comparing %}{% include "replay_items.html" with heading=trial_title results=trial explanation=trial_message %}{% endif %}
   </div>
 </section>
 <section class="panel" id="excluded">
