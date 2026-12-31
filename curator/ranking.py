@@ -11,7 +11,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .criteria import CODES
 from .eligibility import eligible, make_snapshot, profile_errors
-from .models import ArticleVariant, RuleVersion, Run, SourceLink
+from .models import ArticleVariant, Assessment, RuleVersion, Run, SourceLink
 from .profile import normalize_profile
 from .ticketland import refresh_if_due
 
@@ -120,6 +120,9 @@ def ticket_checks(snapshot, profile, rules=None):
         confirmed=True, production_id__in=cards,
         production__details__schedule_review__checks__isnull=False,
     ).values_list("production_id", "event_id", "data", "production__details__schedule_review")
+    if profile.company:
+        rejected = Assessment.objects.filter(criterion_id=profile.company, published__status="Нет")
+        links = links.exclude(production_id__in=rejected.values("production_id"))
     now = datetime.fromisoformat(snapshot.at)
     matches = []
     for pid, event, data, review in links:

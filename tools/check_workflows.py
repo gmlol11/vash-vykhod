@@ -56,6 +56,16 @@ class FeedCases(DeskCase):
         two = suggested(seats=2)
         self.assertFalse(two["items"])
         self.assertEqual(two["check_items"][0]["checks"][0]["url"], link["url"])
+        from curator.models import Criterion
+
+        company, _ = Criterion.objects.get_or_create(
+            code="mother_daughter", defaults={"name": "Мама и дочь", "order": 1, "group": "test"})
+        tag = self.p.assessments.create(criterion=company, published={"status": "Нет"})
+        self.assertFalse(suggested(company=company.pk)["check_items"])
+        self.assertTrue(catalog()["checks"])
+        tag.published = {"status": "Да"}
+        tag.save()
+        self.assertEqual(suggested(company=company.pk)["check_items"][0]["category"], company.pk)
         for profile in ({"seats": 3}, {"age": 10}, {"minutes": 80}, {"catalog_pids": ["garden"]},
                         {"seats": 2, "budget_rub": 1900, "budget_unit": "party"},
                         {"seen_work_ids": [self.p.work_id]}, {"start": (start.date() + timedelta(days=1)).isoformat()}):
