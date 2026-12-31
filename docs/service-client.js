@@ -446,8 +446,9 @@ if(document.body.dataset.service==="live"){
     for(const item of viewRows){
       if(theatre&&item.theatre!==theatre || !short(item.title+" "+item.theatre).includes(q))continue
       const dates=when?item.dates.filter(d=>d.start.startsWith(when)):item.dates
-      if((available||when)&&!dates.length)continue
-      rows.push({...item,dates})
+      const checks=when?item.checks?.filter(d=>d.start.startsWith(when)):item.checks
+      if(!dates.length&&(available||(when&&!checks?.length)))continue
+      rows.push({...item,dates,checks})
     }
     $("#list-info").textContent="Найдено "+rows.length+" из "+viewRows.length+". Время московское."
     if(!quick.hidden)$("#list-info").append(" При выборе проверим ",link("условия анкеты","#portrait"),".")
