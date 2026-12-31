@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}{{ title }}{% endblock %}{% block content %}
+<h1>{{ title }}</h1>
+<section class="panel stack">
+  <p class="notice" role="alert">{{ error }}</p>
+  {% if s %}
+    <h2>{{ p.title }} · {{ s.start|date:"d.m.Y H:i" }}</h2>
+    <p>Сейчас в карточке · {{ s.cast|default:"Состав не указан" }}</p>
+    {% include "cast.html" with retry=True %}
+  {% endif %}
+  <a href="{{ target }}">{{ label }}</a>
+</section>
+{% endblock %}

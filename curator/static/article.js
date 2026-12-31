@@ -6,6 +6,20 @@
   const generate=byId('generate-article'), status=byId('generation-status')
   const result=byId('article-result'), accept=byId('use-article'), dismiss=byId('dismiss-article')
   const basis=byId('article-basis')
+  async function refreshCosts(){
+    const bill=byId("article-charges")
+    try{
+      const response=await fetch(location.href,{mode:"same-origin",cache:"no-store"})
+      if(!response.ok||response.redirected)throw Error()
+      const page=new DOMParser().parseFromString(await response.text(),"text/html")
+      const updated=page.getElementById("article-charges")
+      updated.open=bill.open
+      bill.replaceWith(updated)
+      document.querySelector(".article-limit").replaceWith(page.querySelector(".article-limit"))
+    }catch{
+      document.querySelector(".article-limit").textContent="Баланс не обновился. Проверьте расходы в разделе «Статьи»."
+    }
+  }
   const saved=JSON.parse(byId("saved-variants")?.textContent||"{}")
   const variants=byId("variant-buttons")
   let pending=false, suggestion=null
@@ -25,10 +39,11 @@
   }
   function guideControls(){
     if(!guide||guide.hidden||!suggestion?.saved)return
-    const blocked=pending||suggestion.category!==picker.value
+    const blocked=pending||guide.hasAttribute("data-readonly")||suggestion.category!==picker.value
     for(const t of tips)t.readOnly=blocked
     for(const b of guide.querySelectorAll("button")){
       b.disabled=blocked||(b.dataset.guide==="save"?!dirty():dirty())
+        ||b.hasAttribute("data-blocked")
         ||(b.dataset.guide==="publish"&&(suggestion.live||!suggestion.guide.watch))
     }
     byId("guide-state").textContent=dirty()?"Есть несохранённые правки":suggestion.live?"Опубликовано":
@@ -59,6 +74,7 @@
       }
       saved[code]=data
       suggestion={...data,category:code}
+      byId("publication-total").textContent="Опубликовано по категориям · "+Object.values(saved).filter(v=>v.published).length
       showGuide(data,code)
       message.textContent=action==="publish"?"Подготовка опубликована.":action==="create"?
         "Черновик готов. Расход за запрос · "+data.cost+". Проверьте подсказки перед публикацией.":"Правки сохранены в черновике."
@@ -66,6 +82,7 @@
       message.setAttribute("role","alert")
       message.textContent="Не удалось подтвердить результат. Проверьте вход и журнал расходов перед повтором."
     }finally{
+      if(action==="create")await refreshCosts()
       pending=false
       selectFormat()
     }
@@ -80,6 +97,7 @@
     link.hidden=!url
     if(url)link.href=url
     guideControls()
+    byId("jump-to-result").hidden=result.hidden
     generate.disabled=pending||dirty()||!chosen.value||generate.hasAttribute("data-blocked")
     accept.disabled=pending||dirty()||chosen.value!==suggestion?.category
     dismiss.disabled=pending
@@ -115,7 +133,7 @@
     link.textContent=label
     return link
   }
-  function show(data,option){
+  function show(data,option,move=true){
     const output=byId('result-text'), sources=byId('result-sources')
     suggestion={...data,category:option.value}
     showGuide(data,option.value)
@@ -142,20 +160,14 @@
     if(!links.size)sources.textContent="В ответе нет ссылок. Сверьте факты самостоятельно."
     result.hidden=false
     status.hidden=true
-    byId("result-heading").focus()
+    if(move)byId("result-heading").focus()
   }
-  picker.onchange=()=>{
-    selectFormat()
-    status.hidden=true
-    if(suggestion&&suggestion.category!==picker.value){
-      status.textContent="Предложение ниже относится к другой категории. Верните её для вставки или создайте новый текст."
-      status.hidden=false
-    }
-  }
+  picker.onchange=()=>openVariant(picker.value,false)
   generate.onclick=async()=>{
     if(pending||generate.disabled)return
     const option=picker.selectedOptions[0]
-    if(saved[option.value]&&!confirm("В этой категории уже есть статья. Оплатить новый запрос? Сохранённая версия останется до сохранения черновика."))return
+    const notice=saved[option.value]?"Сохранённая версия останется до записи нового черновика.":"Будет создано предложение для редактирования."
+    if(!confirm("Сгенерировать статью для категории «"+option.textContent.trim()+"»? Запрос в OpenAI платный. "+notice))return
     if(suggestion&&!suggestion.saved&&!confirm("После успешной генерации предыдущее предложение будет заменено. Продолжить?"))return
     pending=true
     selectFormat()
@@ -177,6 +189,7 @@
     }catch{
       status.textContent="Ответ не получен. Перед повтором проверьте соединение. Введённый текст на месте."
     }finally{
+      await refreshCosts()
       pending=false
       generate.textContent="Сгенерировать статью"
       selectFormat()
@@ -186,6 +199,8 @@
     if(dirty()&&!confirm("Закрыть без сохранения подсказок?"))return
     result.hidden=status.hidden=true
     suggestion=null
+    setVariantUrl("")
+    byId("generation-panel").open=true
     selectFormat()
     picker.focus()
   }
@@ -207,19 +222,32 @@
   }
   article.addEventListener("input",measure)
   window.addEventListener("beforeunload",e=>{
-    if(pending||dirty()||(suggestion&&!suggestion.saved)||(dialog.open&&field.value!==field.defaultValue)){e.preventDefault();e.returnValue=""}
+    if(pending||dirty()||(suggestion&&!suggestion.saved)||(dialog.open&&variantChanged())){e.preventDefault();e.returnValue=""}
   })
-  function openVariant(code){
-    if(pending||!Array.from(picker.options).some(o=>o.value===code))return
-    if(suggestion&&!suggestion.saved&&!confirm("Закрыть несохранённое предложение?"))return
-    picker.value=code
+  function setVariantUrl(code){
     const url=new URL(location.href)
-    url.searchParams.set("variant",code)
+    if(code)url.searchParams.set("variant",code)
+    else url.searchParams.delete("variant")
     history.replaceState(null,"",url)
-    if(saved[code])show(saved[code],picker.selectedOptions[0])
+    window.syncArticleTabs?.(code)
+  }
+  function openVariant(code,move=true){
+    if(pending||dirty()||!Array.from(picker.options).some(o=>o.value===code&&!o.disabled))return
+    if(suggestion&&!suggestion.saved&&!confirm("Закрыть несохранённое предложение?")){
+      picker.value=suggestion.category
+      return
+    }
+    picker.value=code
+    setVariantUrl(code)
+    suggestion=null
+    result.hidden=status.hidden=true
+    if(saved[code])show(saved[code],picker.selectedOptions[0],move)
+    else byId("generation-panel").open=true
     selectFormat()
   }
   const dialog=byId("variant-dialog"), field=byId("variant-text")
+  const source=byId("variant-source")
+  const variantChanged=()=>field.value!==field.defaultValue||source.value!==source.dataset.initial
   const submit=byId("save-variant"), failure=byId("variant-error")
   function editVariant(item){
     const option=picker.selectedOptions[0]
@@ -228,13 +256,15 @@
     const code=option.value
     byId("variant-heading").textContent="Статья · "+option.textContent
     field.value=field.defaultValue=item?.text||""
+    source.value=String(item?.source||"")
+    source.dataset.initial=source.value
     const shorten=byId("shorten-variant"), undo=byId("undo-shorten"), state=byId("shorten-status")
     let original
     undo.hidden=true
     state.textContent=""
     field.oninput=()=>{
       count(byId("variant-count"),field.value,code)
-      shorten.hidden=Array.from(field.value.trim()).length<=Number(option.dataset.high)
+      shorten.hidden=shorten.hasAttribute("data-blocked")||Array.from(field.value.trim()).length<=Number(option.dataset.high)
     }
     undo.onclick=()=>{
       if(!confirm("Вернуть текст до сокращения? Более поздние правки будут потеряны."))return
@@ -263,6 +293,7 @@
       }catch{
         state.textContent="Исходный текст остался в форме. Проверьте вход и журнал расходов."
       }finally{
+        await refreshCosts()
         field.readOnly=submit.disabled=shorten.disabled=undo.disabled=false
       }
     }
@@ -277,7 +308,7 @@
       try{
         const response=await fetch("save-article/",{
           method:"POST",mode:"same-origin",headers:{"X-CSRFToken":form.elements.csrfmiddlewaretoken.value},
-          body:new URLSearchParams({category:code,meta:item?.meta||"",text:field.value})
+          body:new URLSearchParams({category:code,meta:item?.meta||"",text:field.value,source:source.value})
         })
         if(response.redirected||response.status===403)throw Error()
         const data=await response.json()
@@ -294,6 +325,7 @@
           variants.parentElement.hidden=false
         }
         saved[code]=data
+        byId("variant-total").textContent=Object.keys(saved).length
         dialog.close()
         suggestion=null
         openVariant(code)
@@ -307,7 +339,7 @@
     }
   }
   dialog.oncancel=e=>{
-    if(submit.disabled||(field.value!==field.defaultValue&&!confirm("Закрыть без сохранения правок?")))e.preventDefault()
+    if(submit.disabled||(variantChanged()&&!confirm("Закрыть без сохранения правок?")))e.preventDefault()
   }
   byId("cancel-variant").onclick=()=>dialog.requestClose()
   byId("edit-variant").onclick=()=>editVariant(suggestion)
@@ -318,6 +350,7 @@
   }
   selectFormat()
   measure()
-  const requested=new URLSearchParams(location.search).get("variant")
-  if(requested&&!form.hasAttribute("data-unsaved"))openVariant(requested)
+  const keys=Object.keys(saved)
+  const requested=new URLSearchParams(location.search).get("variant")||(keys.length===1?keys[0]:"")
+  if(requested&&!form.hasAttribute("data-unsaved"))openVariant(requested,false)
 })()

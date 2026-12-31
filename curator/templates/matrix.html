@@ -1,7 +1,6 @@
 {% extends "base.html" %}{% load static %}{% block title %}Матрица критериев{% endblock %}{% block content %}
 {% if request.GET.pid and page %}
-  {% for p in page %}<div class="row"><a href="{{ back }}">← {% if "/desk/matrix/" in back %}В матрицу{% elif "/desk/shows/" in back %}К показам{% else %}К каталогу{% endif %}</a>
-  <a href="/desk/catalog/{{ p.pk }}/?back={{ back|urlencode }}">К карточке</a></div>
+  {% for p in page %}{% include "return_link.html" %}
     <p class="over">{{ p.theatre }} · {{ p.pk }}</p><h1>{{ p.title }}</h1>
     {% include "project_tabs.html" with tab="matrix" back=back %}
   {% endfor %}

@@ -1,8 +1,11 @@
 {% extends "base.html" %}{% load static %}{% block title %}Подготовка · {{ p.title }}{% endblock %}{% block content %}
-<div class="row"><a href="{{ back }}">← {% if "/desk/articles/" in back %}К статьям{% elif "/desk/matrix/" in back %}В матрицу{% elif "/desk/shows/" in back %}К показам{% else %}К каталогу{% endif %}</a>
-<a href="/desk/catalog/{{ p.pk }}/?back={{ back|urlencode }}">К карточке</a></div>
+{% include "return_link.html" %}
 <p class="over">{{ p.theatre }} · {{ p.pk }}</p><h1>{{ p.title }}</h1>
-<div class="row"><span class="pill">Общая подготовка · {{ p.prep_status }}</span> Редакция {{ d.revision }}</div>
+<div class="row" id="prep-summary">
+  <span class="pill" id="publication-total">Опубликовано по категориям · {{ live_count }}</span>
+  <a href="#article-tools">Статьи · <span id="variant-total">{{ variants|length }}</span></a>
+  <a href="#draft">Общий черновик</a><a href="#source-search">Источники</a>
+</div>
 {% include "project_tabs.html" with tab="prep" back=back %}
 {% if error %}<p role="alert" class="notice">{{ error }} {% if conflict %}<a href="{{ request.get_full_path }}" target="_blank" rel="noopener">Открыть новую редакцию</a>{% endif %}</p>{% endif %}
 {% include 'article_tools.html' %}
@@ -12,8 +15,8 @@
 <p id="source-status" role="status" hidden></p>
 <a href="https://yandex.ru/search/?text={{ p.title|urlencode }}+{{ p.theatre.name|urlencode }}+{{ p.details.director|urlencode }}+интервью" target="_blank" rel="noopener">Искать интервью и рецензии ↗</a>
 <div id="source-results" class="stack">{% for s in sources %}<div><a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.author }} ↗</a><p>{{ s.fact }}</p><small>{{ s.checked }} · {{ s.rights }}</small></div>{% empty %}{% if request.GET.q %}Совпадений нет{% else %}Добавьте проверенный факт, чтобы сослаться на него при публикации.{% endif %}{% endfor %}</div>
-<form method="post" class="stack" id="source-add" data-protect>{% csrf_token %}<label>Адрес источника<input type="url" required name="url"></label><label>Автор или издание<input required name="author"></label><label>Проверенный факт<textarea required name="fact"></textarea></label><label>Права на материал<input name="rights"></label><small id="add-status" role="status" hidden></small><button name="action" value="source">Добавить источник</button></form></div></section>
-<form method="post" id="draft" data-protect {% if error %}data-unsaved{% endif %} class="panel stack">{% csrf_token %}<input name="revision" type="hidden" value="{{ revision }}"><h2>Текст подготовки</h2>
+<form method="post" class="stack" id="source-add" data-protect>{% csrf_token %}<label>Адрес источника<input type="url" required maxlength="1500" name="url"></label><label>Автор или издание<input required name="author"></label><label>Проверенный факт<textarea required name="fact"></textarea></label><label>Права на материал<input name="rights"></label><small id="add-status" role="status" hidden></small><button name="action" value="source">Добавить источник</button></form></div></section>
+<form method="post" id="draft" data-protect {% if error %}data-unsaved{% endif %} class="panel stack">{% csrf_token %}<input name="revision" type="hidden" value="{{ revision }}"><h2>Общая подготовка</h2><small>{{ p.prep_status }} · редакция {{ d.revision }}</small>
 {% for k,label,b in blocks %}<section>
 {% if k == 'article' %}
 <input type="hidden" name="article_meta" value="{{ article_token }}" data-category="{{ article_category }}">

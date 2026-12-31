@@ -138,6 +138,14 @@ class ArticleVariant(m.Model):
     actor = m.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=m.SET_NULL)
     updated = m.DateTimeField(auto_now=True)
 
+    @property
+    def visible(self):
+        return bool(self.published and not self.production.archived and self.production.published.get("stage_preview"))
+
+    @property
+    def current(self):
+        return bool(self.visible and self.published["revision"] == self.revision and self.published["guide"] == self.guide)
+
     class Meta:
         constraints = [m.UniqueConstraint(fields=["production", "category"], name="one_article_per_category")]
 

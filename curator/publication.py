@@ -1,15 +1,16 @@
 from dataclasses import asdict, dataclass, field
 from urllib.parse import urlencode
 
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.http import Http404, HttpResponseBadRequest, JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .access import can, desk
 from .articles import FORMATS
-from .catalog import back
+from .catalog import back, number
 from .editor import BLOCKS
 from .guides import FIELDS
 from .models import Change, Draft, Production, Program, Publication, Show
@@ -63,21 +64,32 @@ def restore_publication(pid, version_id, actor):
 @require_POST
 def release_view(request, pid):
     f = request.POST
+    target = f"/desk/prep/{pid}/?" + urlencode({"back": back(request)}) + "#publish-prep"
+
+    def problem(message, status=400):
+        return render(request, "action_error.html", {
+            "title": "Подготовка не опубликована", "error": message, "target": target,
+            "label": "Вернуться к публикации",
+        }, status=status)
+
     if not all(f.get(k) for k in ("facts", "rights", "spoilers")):
-        return HttpResponseBadRequest("Нужна проверка фактов, прав и спойлеров")
+        return problem("Нужна проверка фактов, прав и спойлеров.")
+    revision = number(f.get("version") or f.get("revision"))
+    if revision is None:
+        return problem("Редакция не указана или устарела. Проверьте её в редакторе.")
     try:
         if f.get("version"):
-            restore_publication(pid, int(f["version"]), request.user)
+            restore_publication(pid, revision, request.user)
         else:
-            publish(
-                get_object_or_404(
-                    Draft, production_id=pid, revision=int(f["revision"])
-                ),
-                request.user,
-            )
-    except (ValueError, KeyError, Draft.DoesNotExist) as exc:
-        return HttpResponseBadRequest(str(exc))
-    return redirect(f"/desk/prep/{pid}/?" + urlencode({"back": back(request)}))
+            publish(Draft.objects.get(production_id=pid, revision=revision), request.user)
+    except Draft.DoesNotExist:
+        return problem("Черновик изменился. Проверьте новую редакцию перед публикацией.", 409)
+    except Http404:
+        return problem("Выбранная версия недоступна. Выберите другую версию.", 409)
+    except ValueError as exc:
+        return problem(str(exc))
+    messages.success(request, "Общая подготовка опубликована.")
+    return redirect(target)
 
 
 @dataclass

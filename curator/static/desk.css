@@ -66,7 +66,7 @@ header {position: sticky; top: 0; background: var(--panel); border-bottom: 1px s
 #menu-button {display: none}
 .viewer {margin-left: auto; font-weight: 600; white-space: nowrap; padding: 10px 0}
 .viewer:hover {text-decoration: underline}
-nav:not(.paging) a {color: var(--muted); padding: 11px 12px; font-size: 14px; font-weight: 550; line-height: 1.4; white-space: nowrap; border-radius: 10px}
+nav:not(.paging,.queue) a {color: var(--muted); padding: 11px 12px; font-size: 14px; font-weight: 550; line-height: 1.4; white-space: nowrap; border-radius: 10px}
 nav:not(.paging) a:hover, .bar:hover {background: var(--soft); color: var(--accent)}
 nav:not(.paging) a[aria-current] {background: var(--tint); color: var(--accent)}
 .tabs,.quick {flex-wrap: wrap; gap: 4px}
@@ -122,7 +122,7 @@ button:not(:disabled):hover,.button:hover {box-shadow: inset 0 0 0 2px var(--on)
 .totals .tile::after {content:"→" / ""; text-align: right; font-size: 20px}
 .totals .tile:first-child {background: var(--accent); color: var(--on)}
 .totals .tile:hover {outline: 2px solid var(--accent)}
-.queue {display: grid; grid-template-rows: auto repeat(4,1fr)}
+.queue {display: grid; grid-template-rows: auto; grid-auto-rows: 1fr}
 .queue h2 {margin: 0 0 12px 8px}
 .bar {display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 10px 8px; border-radius: 8px; justify-content: space-between}
 .bar b {margin-left: auto}
@@ -161,6 +161,7 @@ table small {display: block; font-size: 13px; margin-top: 4px}
 .calendar-key {font-size: 14px; color: var(--muted)}
 .caution {color: var(--warning); font-weight: 600}
 .show-entry {padding: 14px 0; border-top: 1px solid var(--line)}
+.pill.stock {display:inline-flex; align-items:center; min-height:32px; text-underline-offset:3px}
 .show-entry p {margin: 4px 0}
 .show-entry .row a {margin-left: auto}
 .show-entry:target {background: var(--tint); outline: 6px solid var(--tint)}
@@ -230,8 +231,10 @@ table small {display: block; font-size: 13px; margin-top: 4px}
   .heading h1 {width: 100%; margin: 0}
   .heading a.button,.heading button {padding: 9px 10px}
   .masthead .brand {font-size: 21px}
-  #menu-button:not([hidden]) {display: inline-flex; order: 2}
-  .masthead:has(#menu-button[aria-expanded=false]) :is(nav,form) {display: none}
+  @media not (scripting: none) {
+    #menu-button {display: inline-flex; order: 2}
+    .masthead:has(#menu-button[aria-expanded=false]) :is(nav,form) {display: none}
+  }
   .masthead form {order: 4; width: 100%}
   .masthead form button {width: 100%}
   .masthead nav {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); text-align: center}
@@ -284,7 +287,7 @@ table small {display: block; font-size: 13px; margin-top: 4px}
 .traits input {flex-shrink:0}
 [aria-invalid=true] {border-color:var(--warning); box-shadow:0 0 0 1px var(--warning)}
 .criterion-title,.criterion-note {display:none}
-@media (max-width: 1190px) {
+@media (max-width: 1270px) {
   .matrix-tools:has(+ #msg + .matrix.single):has(#save:enabled) {position:sticky; top:68px; background:var(--panel); z-index:3; padding-block:8px; border-bottom:1px solid var(--line)}
   .matrix-tools:has(#save:enabled)>span {display:none}
   .matrix.single td {scroll-margin-top:160px}
@@ -309,6 +312,9 @@ table small {display: block; font-size: 13px; margin-top: 4px}
 .article-options select {min-height:46px}
 .article-tools details {margin:4px 0 0}
 .article-tools summary {color:var(--accent); padding:8px 0; width:fit-content}
+.article-tools .generation-panel>summary {font-weight:600; padding:11px 14px; border:1px solid var(--edge); border-radius:var(--radius-control)}
+.generation-panel[open]>summary {background:var(--soft)}
+.generation-panel .article-limit {margin-top:14px}
 .article-data summary {color:var(--muted); font-weight:400}
 .article-tools details p {max-width:76ch; font-size:15px}
 #generation-status {padding:12px 16px; border-radius:8px; background:var(--soft)}
@@ -330,6 +336,7 @@ table small {display: block; font-size: 13px; margin-top: 4px}
 #preview {overflow-wrap:anywhere; line-height:1.6}
 #sources, #article-tools {scroll-margin-top:90px}
 #publish-error {color:var(--warning)}
+#publish-prep > button {padding-inline:7px; letter-spacing:-.02em}
 @media(max-width:940px){
   .article-options {grid-template-columns:1fr auto}
   .article-options>div {grid-column:1/-1}
@@ -354,6 +361,7 @@ table small {display: block; font-size: 13px; margin-top: 4px}
 .article-filters {align-items:end; grid-template-columns:1.3fr 1fr 1fr auto}
 .article-filters label {min-width:0}
 .article-list {padding-block:0}
+.article-totals small {display:block}
 .article-list article {grid-template-columns:2fr 1.15fr 1fr auto; padding:16px 0}
 .article-list article+article {border-top:1px solid var(--line)}
 .article-list article a {font-weight:600; font-size:17px}
@@ -397,7 +405,8 @@ table small {display: block; font-size: 13px; margin-top: 4px}
 #guide-message:empty {display:none}
 #guide-message[role="alert"] {color:var(--warning)}
 #guide-view {margin-left:auto}
-.guide-grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr)); gap:14px; margin:18px 0}
+.guide-grid {display:grid; gap:14px; margin:18px 0; grid-template-columns:minmax(0,1fr)}
+@media (min-width:800px) {.guide-grid {grid-template-columns:repeat(2,minmax(0,1fr))}}
 .guide-grid textarea {line-height:1.5; min-height:128px; field-sizing:content}
 .article-list article a.reader-link {font-size:14px}
 #result-sources {scroll-margin-top:100px}
@@ -425,3 +434,47 @@ table small {display: block; font-size: 13px; margin-top: 4px}
   .matrix-tools button {padding-inline:9px}
   .counts :is(td,th) {overflow-wrap:anywhere}
 }
+
+.return-link,#prep-summary a,.replay-list article>a {display:inline-flex; min-height:36px; align-items:center}
+#prep-summary {gap:4px 16px}
+#prep-summary a,.article-limit {font-size:14px}
+.article-limit {color:var(--muted); max-width:none; margin-bottom:0}
+.article-limit strong {color:var(--text)}
+.article-list article:target {background:var(--tint); outline:6px solid var(--tint)}
+.article-list article>div:last-of-type small {margin-top:0}
+#result-text,.article-list article {scroll-margin-top:12px}
+#rules .weights {grid-template-columns:repeat(3,minmax(0,1fr))}
+#rules details button {margin-top:12px}
+#scenario .traits {margin-top:16px}
+#scenario .traits label {gap:6px; align-items:flex-start}
+#scenario .traits input {margin-top:2px}
+#result .replay-list article,#recent-runs a + a,.rejection {border-top:1px solid var(--line)}
+#result .replay-list article {padding-block:16px}
+#result .replay-list .row {justify-content:space-between; margin-bottom:5px; gap:4px 12px}
+#result .replay-list p {margin-block:8px; line-height:1.55}
+.replay-list,#excluded label,#recent-runs a span {min-width:0}
+.replay-list:only-child {grid-column:1/-1}
+@media (min-width:900px) {
+  .replay-list:only-child {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:32px}
+  .replay-list:only-child > :not(article) {grid-column:1/-1}
+}
+#recent-runs a span:last-child {white-space:nowrap; flex-shrink:0}
+#recent-runs small {display:block; padding-top:4px}
+#excluded label {flex:1 1 190px}
+.rejection {display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1.3fr); gap:8px 20px; padding-block:12px; align-items:baseline}
+.rejection small {display:block}
+.rejection time {color:var(--muted); font-size:14px}
+@media(max-width:767px){
+  .rejection {grid-template-columns:1fr; gap:4px}
+  #rules .weights {gap:8px}
+  #recent-runs .bar {padding-inline:0; align-items:start; gap:6px; flex-wrap:wrap}
+  #recent-runs .bar span:first-child {width:100%}
+  #recent-runs .bar span:last-child {text-decoration:underline}
+  #excluded .period {gap:8px}
+  #excluded label {flex-basis:100%}
+  #result .replay-list + .replay-list {border-top:2px solid var(--edge); padding-top:18px}
+}
+
+.sync-entry {display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,230px),1fr)); gap: 6px 16px; padding-block: 13px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums}
+.sync-entry summary {color: var(--accent)}
+.sync-entry strong {color:var(--warning)}

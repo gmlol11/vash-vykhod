@@ -188,6 +188,72 @@ class GuideCase(DeskCase):
         self.a.save()
         self.assertNotContains(self.client.get("/desk/articles/"), "Семейный разговор")
 
+    def test_source_count_matches_unique_publishable_links(self):
+        manual = self.p.sources.create(url="https://example.org/play", author="Театр", fact="Сад")
+        self.a.block["source"] = str(manual.pk)
+        self.a.block["article"]["sources"].extend([
+            {"url": "http://example.org/insecure"}, {"url": manual.url},
+        ])
+        self.a.save()
+        response = self.client.get("/desk/articles/")
+        row = next(r for r in response.context["page"] if r["code"] == "parents")
+        self.assertEqual(row["sources"], 1)
+
+    def test_selected_article_and_mobile_menu_have_a_stable_initial_layout(self):
+        self.a.guide = notes()
+        self.a.save()
+        url = "/desk/prep/garden/"
+        self.assertContains(self.client.get(url), '<section id="article-result">')
+        self.variant("friends")
+        self.assertContains(self.client.get(url), '<section id="article-result" hidden>')
+        page = self.client.get(url, {"variant": "parents"})
+        self.assertContains(page, 'aria-pressed="true" data-variant="parents"')
+        self.assertContains(page, 'aria-controls="sections" aria-expanded="false"')
+        self.assertContains(page, f'id="result-text" tabindex="-1">{self.a.block["text"]}</div>')
+        self.assertContains(page, 'required>' + self.a.guide['watch'] + '</textarea>')
+
+    def test_manual_category_can_use_a_verified_source_from_this_production(self):
+        from curator.articles import FORMATS
+        url = "/desk/prep/garden/save-article/"
+        source = self.p.sources.create(url="https://example.org/stage", author="Театр", fact="Сад")
+        form = {"category": "wow", "text": "Я" * FORMATS["wow"].low}
+        self.assertEqual(self.client.post(url, {**form, "source": source.pk + 10}).status_code, 400)
+        saved = self.client.post(url, {**form, "source": source.pk})
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json()["citations"][0]["url"], source.url)
+        item = self.p.articles.get(category="wow")
+        item.guide = notes()
+        item.save()
+        publish = {"action": "publish", "category": "wow", "stamp": item.updated.isoformat()}
+        response = self.client.post("/desk/prep/garden/guide/", publish)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["live"])
+        self.assertContains(self.client.get("/desk/prep/garden/"), 'id="variant-source"')
+
+    def test_library_tracks_visible_articles_and_yo_search(self):
+        self.publish_both()
+        self.p.published["title"] = "Чёрная курица"
+        self.p.save()
+        response = self.client.get("/desk/articles/", {"q": "черная", "state": "live"})
+        self.assertEqual(response.context["page"].paginator.count, 2)
+        self.assertContains(response, 'id="article-garden-classic"')
+        self.p.archived = True
+        self.p.save()
+        page = self.client.get("/desk/articles/")
+        self.assertEqual(page.context["counts"]["live"], 0)
+        self.assertEqual(page.context["counts"]["saved"], 2)
+        self.assertNotContains(page, "/visit/play/garden/")
+        self.assertContains(page, "В архиве")
+
+    def test_editor_identifies_context_and_published_versions(self):
+        self.publish_both()
+        back = "/desk/articles/?state=live#article-garden-classic"
+        result = self.client.get("/desk/prep/garden/", {"back": back, "variant": "classic"})
+        self.assertContains(result, "Опубликовано по категориям · 2")
+        self.assertContains(result, 'href="/desk/articles/" aria-current="page"')
+        self.assertContains(result, "Доступно по лимиту")
+        self.assertNotContains(result, "Общая подготовка · Нет текста")
+
     def test_only_public_versions_visible_without_show(self):
         self.publish_both()
         self.assertEqual(self.client.get("/visit/play/garden/?category=classic").status_code, 200)

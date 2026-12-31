@@ -127,6 +127,20 @@ def generate_guide(item, actor=None):
     return entry
 
 
+def article_links(item, *, citations=False):
+    meta = item.block.get("article") or {}
+    refs = (meta.get("citations") if citations else None) or meta.get("sources", [])
+    links = {}
+    for ref in refs:
+        if safe_url(ref.get("url")):
+            links.setdefault(ref["url"], ref)
+    if source_id := item.block.get("source"):
+        source = next((s for s in item.production.sources.all() if str(s.pk) == str(source_id)), None)
+        if source and safe_url(source.url):
+            links.setdefault(source.url, {"title": source.author, "url": source.url})
+    return list(links.values())
+
+
 def publish_guide(item, actor=None):
     # Caller holds the variant lock. This release path is for the protected preview only.
     p, code = item.production, item.category
@@ -136,8 +150,7 @@ def publish_guide(item, actor=None):
     text = item.block["text"].strip()
     if not fmt.low <= len(text) <= fmt.high:
         raise ValueError(f"Длина статьи должна быть от {fmt.low} до {fmt.high} знаков.")
-    links = [{"title": s.get("title") or s["url"], "url": s["url"]}
-             for s in item.block["article"].get("sources", []) if safe_url(s.get("url"))]
+    links = [{"title": s.get("title") or s["url"], "url": s["url"]} for s in article_links(item)]
     if not links:
         raise ValueError("Для публикации статьи нужен источник.")
     snapshot = dict(revision=item.revision, text=text, guide=clean_guide(item.guide), sources=links)

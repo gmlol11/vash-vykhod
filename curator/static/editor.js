@@ -91,6 +91,7 @@ async function updateSources(e){
     if(!results)throw Error()
     document.querySelector('#source-results').replaceWith(results)
     if(create){
+      document.getElementById("variant-source").replaceChildren(...page.getElementById("variant-source").options)
       for(const select of form.querySelectorAll('select[name^=src_]')){
         const value=select.value
         select.replaceChildren(...page.getElementById('draft').elements[select.name].options)

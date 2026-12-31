@@ -2,21 +2,27 @@
   <div class="row heading">
     <h2 id="create-article">Статья к спектаклю</h2>
     <a href="/desk/articles/">Все статьи и расходы</a>
-    <a href="#article-text">Перейти к тексту</a>
+    <a href="#result-text" id="jump-to-result"{% if not selected_article %} hidden{% endif %}>Текст статьи</a>
   </div>
   <div class="stack variant-box" {% if not variants %}hidden{% endif %}>
     <div class="row" id="variant-buttons"><strong>Сохранённые статьи</strong>
-      {% for code,v in variants.items %}<button class="light" type="button" aria-pressed="false" data-variant="{{ code }}">{{ v.label }}{% if v.candidate %} · сверить категорию{% endif %}</button>{% endfor %}
+      {% for code,v in variants.items %}<button class="light" type="button" aria-pressed="{% if selected_article and code == selected_code %}true{% else %}false{% endif %}" data-variant="{{ code }}">{{ v.label }}{% if v.candidate %} · сверить категорию{% endif %}</button>{% endfor %}
     </div>
-    <small>Просмотр бесплатный. Сохранение черновика обновляет только выбранную версию. Подготовку для зрителя публикуйте отдельно в каждой категории.</small>
+    <small>Каждая категория публикуется отдельно. Зрители видят последнюю опубликованную версию.</small>
   </div>
   {{ variants|json_script:"saved-variants" }}
   <dialog id="variant-dialog" aria-labelledby="variant-heading">
     <form id="variant-form" class="stack">
       <h2 id="variant-heading">Редактор статьи</h2>
       <label>Текст статьи<textarea id="variant-text" required maxlength="8000" aria-describedby="variant-count" autofocus></textarea></label>
+      <label>Проверенный источник спектакля
+        <select id="variant-source"><option value="">Не добавлять источник</option>
+          {% for s in all_sources %}{% if s.url|slice:":8" == "https://" %}<option value="{{ s.pk }}">{{ s.author }} · {{ s.fact|truncatechars:70 }}</option>{% endif %}{% endfor %}
+        </select>
+      </label>
+      <small>Для публикации нужна хотя бы одна ссылка. Добавить проверенный сайт с https:// можно в разделе «Источники».</small>
       <div class="row"><strong id="variant-count"></strong>
-        <button type="button" class="light" id="shorten-variant" hidden>Сократить с ИИ</button>
+        <button type="button" class="light" id="shorten-variant" {% if not can_generate_guide %}data-blocked{% endif %} hidden>Сократить с ИИ</button>
         <button type="button" class="light" id="undo-shorten" hidden>Вернуть исходный текст</button>
         <span id="shorten-status" role="status"></span>
       </div>
@@ -25,6 +31,9 @@
       <div class="row"><button id="save-variant">Сохранить статью</button><button type="button" class="light" id="cancel-variant">Отмена</button></div>
     </form>
   </dialog>
+  <details class="generation-panel" id="generation-panel"{% if not variants or request.GET.variant and request.GET.variant not in variants %} open{% endif %}>
+    <summary>Новая статья и генерация</summary>
+  <p class="article-limit">Доступно по лимиту · <strong>{{ budget.remaining|floatformat:2 }} ₽</strong> из {{ budget.cap|floatformat:0 }} ₽. Резерв на новую статью · {{ hold|floatformat:2 }} ₽. <a href="/desk/articles/" target="_blank" rel="noopener">Все расходы ↗</a></p>
   <div class="article-options">
     <label>Для кого и о чём пишем
       <select id="article-category">
@@ -55,7 +64,6 @@
     </div>
   </div>
   <details id="article-basis" hidden><summary>Почему эта категория</summary><p></p><a target="_blank" rel="noopener noreferrer" hidden>Источник оценки ↗</a></details>
-  {% if charges %}
   <details id="article-charges"><summary>История расходов · {{ spent|floatformat:2 }} ₽ за спектакль</summary>
     {% for c in charges %}
     <div class="charge">
@@ -64,40 +72,41 @@
       <div>{% if c.usage %}Веб-поиск · {{ c.usage.searches }}<small>Токены · ввод {{ c.usage.input }} · вывод {{ c.usage.output }}</small>{% endif %}</div>
       <div>{% if c.reserve %}Резерв {{ c.reserve|floatformat:2 }} ₽{% else %}{{ c.rub|floatformat:2 }} ₽<small>{{ c.cost_usd|floatformat:6 }} USD</small>{% endif %}</div>
     </div>
-    {% endfor %}
+    {% empty %}<p>По этому спектаклю платных запросов пока не было.</p>{% endfor %}
   </details>
-  {% endif %}
   <details class="article-data"><summary>Что получит OpenAI · {{ generator.model }}</summary>
     <p>Промпт выбранной категории, «{{ p.published.title }}», {{ p.theatre }}, театральный сезон. Если есть подтверждённая карточка Ticketland, передаём публичные название, площадку, организатора и ссылку на событие. Модель сверит факты через веб-поиск. Приватные заметки, текст куратора и ответы зрителей в запрос не входят.</p>
     <p>Для детской подготовки выбирайте возраст читателя. Сверьте его с возрастным ограничением спектакля. {% if p.published.age != None %}В афише указано {{ p.published.age }}+.{% endif %}</p>
   </details>
   {% if generator.blocked %}<p class="notice">{{ generator.blocked }}</p>{% endif %}
   <p id="generation-status" role="status" hidden></p>
-  <section id="article-result" hidden>
-    <h3 id="result-heading" tabindex="-1">Предложение</h3>
+  </details>
+  <section id="article-result"{% if not selected_article %} hidden{% endif %}>
+    <h3 id="result-heading" tabindex="-1">{% if selected_article %}Сохранённая статья · {{ selected_article.label }}{% else %}Предложение{% endif %}</h3>
     {% if p.published.stage_preview %}
-    <section id="guide" hidden aria-labelledby="guide-title">
-      <div class="row"><h3 id="guide-title">Подготовка зрителя</h3><span class="pill" id="guide-state"></span>
-        <a id="guide-view" href="/visit/play/{{ p.pk }}/" target="_blank" rel="noopener" hidden>Как видит зритель ↗</a>
+    <section id="guide"{% if not selected_article %} hidden{% endif %} aria-labelledby="guide-title"{% if not p.published.stage_preview or p.archived %} data-readonly{% endif %}>
+      <div class="row"><h3 id="guide-title">Подготовка зрителя</h3><span class="pill" id="guide-state">{% if selected_article.live %}Опубликовано{% elif selected_article.published %}Есть неопубликованные изменения{% else %}Черновик{% endif %}</span>
+        <a id="guide-view" href="/visit/play/{{ p.pk }}/?category={{ selected_code|urlencode }}" target="_blank" rel="noopener"{% if not selected_article.published %} hidden{% endif %}>Как видит зритель ↗</a>
       </div>
       <p>Подсказки открываются до полной статьи. При генерации отправляем в OpenAI сохранённую статью и категорию. Факты и имена сверьте по <a href="#result-sources">источникам</a>.</p>
       <div class="guide-grid">
-        {% for key, label in guide_fields.items %}
-        <label>{{ label }}<textarea rows="4" maxlength="420" data-tip="{{ key }}" required></textarea></label>
+        {% for key, label, value in guide_fields %}
+        <label>{{ label }}<textarea rows="4" maxlength="420" data-tip="{{ key }}" required>{{ value }}</textarea></label>
         {% endfor %}
       </div>
       <div class="row">
-        <button type="button" class="light" data-guide="create">Создать подсказки</button>
+        <button type="button" class="light" data-guide="create" {% if not can_generate_guide %}disabled data-blocked{% endif %}>Создать подсказки</button>
         <button type="button" data-guide="save">Сохранить подсказки</button>
-        {% if publisher %}<button type="button" data-guide="publish">Опубликовать для категории</button>{% endif %}
+        {% if publisher and p.published.stage_preview and not p.archived %}<button type="button" data-guide="publish">Опубликовать для категории</button>{% endif %}
       </div>
+      {% if not p.published.stage_preview or p.archived %}<p>Подсказки по категориям доступны для редактирования после публикации спектакля на тестовом стенде.</p>{% endif %}
       <p id="guide-message" role="status"></p>
     </section>
     {% endif %}
     <div class="article-content">
       <div>
         <h3>Текст статьи</h3>
-        <div id="result-text"></div>
+        <div id="result-text" tabindex="-1">{{ selected_article.text }}</div>
       </div>
       <aside class="stack">
         <strong id="result-count"></strong>
@@ -105,7 +114,7 @@
         <p>Сверьте имена, даты и состав с материалами театра. Общий черновик используется отдельно от версий по категориям.</p>
         <div class="result-actions">
           <button type="button" id="edit-variant">Редактировать статью</button>
-          <button type="button" class="light" id="use-article">Вставить в общий черновик</button>
+          <button type="button" class="light" id="use-article">В общий черновик</button>
           <button type="button" class="light" id="dismiss-article">Отклонить</button>
         </div>
         <div id="result-sources" class="stack"></div>

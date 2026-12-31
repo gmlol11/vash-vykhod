@@ -17,8 +17,8 @@ from .articles import FORMATS, MAX_TEXT, ProviderError, article_metadata, articl
 from .card import Conflict
 from .catalog import back
 from .models import ArticleVariant, Change, Draft, Production, Source
-from .guides import FIELDS, generate_guide, publish_guide, save_guide
-from .usage import BudgetStop, RUB
+from .guides import FIELDS, article_links, generate_guide, publish_guide, save_guide
+from .usage import BudgetStop, HOLD, RUB, budget
 
 BLOCKS = {
     "article": "Статья к спектаклю",
@@ -50,11 +50,9 @@ def find_sources(pid, query):
 def variant_data(item):
     info = item.block["article"]
     return dict(label=FORMATS[item.category].label, saved=True, candidate=item.basis == "candidate",
-                guide=item.guide, stamp=item.updated.isoformat(), published=bool(item.published),
-                live=bool(item.published and item.published["revision"] == item.revision
-                          and item.published["guide"] == item.guide),
+                guide=item.guide, stamp=item.updated.isoformat(), published=item.visible, live=item.current,
                 text=item.block["text"], meta=article_token(item.production_id, info),
-                source=item.block.get("source"), citations=info.get("citations") or info.get("sources", []))
+                source=item.block.get("source"), citations=article_links(item, citations=True))
 
 
 def store_article(p, block, actor, *, standalone=False):
@@ -91,7 +89,10 @@ def save_article(request, pid):
         info = article_metadata(pid, token) if token else dict(category=code, sources=[], revision=0)
         if info["category"] != code:
             raise ValueError
-        block = dict(kind="article", text=text, source="", article=info)
+        source = request.POST.get("source", "")
+        if source and not p.sources.filter(pk=source, url__startswith="https://").exists():
+            return JsonResponse({"error": "Выберите проверенный источник этого спектакля с адресом https://."}, status=400)
+        block = dict(kind="article", text=text, source=source, article=info)
         with transaction.atomic():
             variant = store_article(p, block, request.user, standalone=True)
         return JsonResponse(variant_data(variant))
@@ -227,13 +228,13 @@ def editor(request, pid):
         try:
             if action == "source":
                 URLValidator(schemes=["https", "http"])(f.get("url", ""))
-                if not f.get("fact", "").strip() or not f.get("author", "").strip():
+                if len(f["url"]) > 1500 or not f.get("fact", "").strip() or not f.get("author", "").strip():
                     raise ValueError
                 p.sources.create(
                     url=f["url"],
-                    author=f["author"],
-                    fact=f["fact"],
-                    rights=f.get("rights", ""),
+                    author=f["author"].strip(),
+                    fact=f["fact"].strip(),
+                    rights=f.get("rights", "").strip(),
                 )
                 return redirect(request.get_full_path())
             blocks = []
@@ -277,6 +278,9 @@ def editor(request, pid):
             version.audience = fmt.label if fmt else "Авторская статья"
     generator = article_options(p)
     variants = {v.category: variant_data(v) for v in p.articles.order_by("category")}
+    code = request.GET.get("variant") or (next(iter(variants)) if len(variants) == 1 else "")
+    selected = variants.get(code) if not error else None
+    tips = selected.get("guide") if selected else {}
     charges = list(p.generations.order_by("-pk"))
     labels = {"done": "Получен ответ", "running": "В работе", "off_length": "Вне диапазона длины",
               "invalid": "Неполный ответ", "rejected": "Отказ", "unknown": "Требует сверки",
@@ -295,7 +299,10 @@ def editor(request, pid):
             back=back(request),
             revision=f.get("revision") if error else d.revision,
             conflict=conflict,
-            generator=generator, variants=variants, guide_fields=FIELDS,
+            generator=generator, variants=variants, selected_article=selected, selected_code=code,
+            guide_fields=[(key, label, tips.get(key, "")) for key, label in FIELDS.items()],
+            live_count=sum(v["published"] for v in variants.values()),
+            budget=budget(), hold=HOLD*RUB, can_generate_guide=bool(os.getenv("OPENAI_API_KEY")) and not p.archived,
             charges=charges, spent=sum(r.rub for r in charges),
             article_token=article_token(pid, meta) if meta else "",
             article_category=meta["category"] if meta else "",

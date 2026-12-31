@@ -5,6 +5,7 @@ from django.shortcuts import render
 
 from .access import desk
 from .articles import FORMATS, article_options, safe_url
+from .guides import article_links
 from .models import ArticleVariant, Change, Generation, Production
 from .usage import MODEL, RUB, budget
 
@@ -45,11 +46,13 @@ def library(request):
     jobs = {(p.pk, code): (p, basis) for p, code, basis in plan()}
     target = len(jobs)
     catalog = {pk for pk, _ in jobs}
+    planned = set(jobs)
     saved = {}
-    for item in ArticleVariant.objects.select_related("production__theatre"):
+    for item in ArticleVariant.objects.select_related("production__theatre").prefetch_related("production__sources"):
         key = (item.production_id, item.category)
         saved[key] = item
         jobs.setdefault(key, (item.production, item.basis))
+    planned.intersection_update(saved)
     reviews = {}
     for pid, at, report in Change.objects.filter(kind="article_review").order_by("pk").values_list(
             "production_id", "at", "after"):
@@ -72,36 +75,37 @@ def library(request):
         fmt, v = FORMATS[code], saved.get(key)
         block = v.block if v else {}
         size = len(block.get("text", "").strip())
-        sources = len(block.get("article", {}).get("sources", []))
+        sources = len(article_links(v)) if v else 0
         candidate = (v.basis if v else basis) == "candidate"
         review = reviews.get(key, {})
         flags = []
         if v and not fmt.low <= size <= fmt.high:
             flags.append("Длина текста")
-        if v and not (sources or block.get("source")):
+        if v and not sources:
             flags.append("Нет ссылок")
         if last.get(key) in ("invalid", "unknown", "rejected"):
             flags.append("Проверить запрос")
-        live = bool(v and v.published)
-        pending = bool(v and (not live or v.published["revision"] != v.revision or v.published["guide"] != v.guide))
+        live = bool(v and v.visible)
+        pending = bool(v and not p.archived and not v.current)
         states = {"saved": bool(v), "missing": not v, "candidate": candidate, "check": bool(flags),
                   "live": live, "pending": pending, "reviewed": bool(review),
                   "decisions": bool(review.get("decision")), "questions": bool(review.get("questions"))}
         counts.update(states)
         title = p.published.get("title", p.title)
         if ((category and category != code) or (state and not states.get(state)) or
-                q.casefold() not in f"{title} {p.theatre.name} {p.pk}".casefold()):
+                q.casefold().replace("ё", "е") not in f"{title} {p.title} {p.theatre.name} {p.pk}".casefold().replace("ё", "е")):
             continue
         rows.append(dict(pid=p.pk, title=title, theatre=p.theatre.name, label=fmt.label, code=code,
                          candidate=candidate, size=size, sources=sources, cost=spent[key] * RUB,
                          live=live, pending=pending, guide=bool(v and v.guide),
                          flags=flags, running=last.get(key) == "running", review=review,
-                         general=basis == "general"))
+                         archived=p.archived, general=basis == "general"))
     rows.sort(key=lambda row: (row["title"].casefold(), row["theatre"], row["label"]))
     return render(request, "articles.html", dict(
         page=Paginator(rows, 30).get_page(page), query=params.urlencode(), q=q, state=state,
         formats=FORMATS, category=category, budget=budget(), model=MODEL, meter=meter,
-        requests=len(requests), counts=counts, target=target, covered=len(catalog & {pk for pk, _ in saved}),
+        requests=len(requests), counts=counts, target=target, planned=len(planned),
+        extra=len(saved)-len(planned), covered=len(catalog & {pk for pk, _ in saved}),
         catalog=len(catalog), filters=[("saved", "Сохранены"), ("missing", "Без текста"),
                                        ("live", "У зрителей"), ("pending", "Ждут публикации"),
                                        ("candidate", "Сверить категорию"), ("check", "Проверить текст или запрос"),

@@ -4,7 +4,7 @@
   <section class="panel stack" aria-label="Состояние подготовки">
     <div class="article-totals">
       <div>Спектакли Ticketland<strong>{{ covered }} из {{ catalog }}</strong><small>Есть хотя бы одна статья</small></div>
-      <div>Сохранено статей<strong>{{ counts.saved }} из {{ target }}</strong><a href="?state=live">У зрителей · {{ counts.live }}</a> · <a href="?state=pending">К публикации · {{ counts.pending }}</a></div>
+      <div>Статьи по плану<strong>{{ planned }} из {{ target }}</strong>{% if extra %}<small>Сверх плана · {{ extra }}</small>{% endif %}<a href="?state=live">У зрителей · {{ counts.live }}</a> · <a href="?state=pending">К публикации · {{ counts.pending }}</a></div>
       <div>Расходы по API<strong>{{ budget.rub|floatformat:2 }} ₽</strong><small>из {{ budget.cap|floatformat:0 }} ₽ · резерв {{ budget.pending|floatformat:2 }} ₽</small></div>
       <div>Доступно<strong>{{ budget.remaining|floatformat:2 }} ₽</strong><small>Расчёт по {{ budget.rate }} ₽ за $1</small></div>
     </div>
@@ -35,13 +35,13 @@
   {% if state == "candidate" %}<p class="notice">Для этих постановок не было подходящей оценки «Да». Категория предложена для проверки. Изменить оценки можно в матрице.</p>{% endif %}
   <div class="panel article-list">
   {% for row in page %}
-    <article>
-      <div><a href="/desk/prep/{{ row.pid }}/?variant={{ row.code }}&amp;back={{ request.get_full_path|urlencode }}#article-tools">{{ row.title }}</a><small>{{ row.theatre }}</small></div>
+    <article id="article-{{ row.pid }}-{{ row.code }}">
+      <div><a href="/desk/prep/{{ row.pid }}/?variant={{ row.code }}&amp;back={{ request.get_full_path|urlencode }}%23article-{{ row.pid }}-{{ row.code }}#article-tools">{{ row.title }}</a><small>{{ row.theatre }} · {{ row.pid }}{% if row.archived %} · В архиве{% endif %}</small></div>
       <div>{{ row.label }}{% if row.candidate %}<small>Сверить категорию</small>{% elif row.general %}<small>Без рекомендации по этой категории</small>{% endif %}</div>
       <div>{% if row.size %}{{ row.size }} зн. · {{ row.sources }} ист.{% elif row.running %}Генерируется{% else %}Без текста{% endif %}
         {% if row.size %}<small>{% if row.live %}<a class="reader-link" href="/visit/play/{{ row.pid }}/?category={{ row.code }}" target="_blank" rel="noopener">У зрителей ↗</a>{% endif %}{% if row.pending %}{% if row.live %} · {% endif %}{% if row.guide %}Черновик{% else %}Нужны подсказки{% endif %}{% endif %}</small>{% endif %}
         {% if row.flags %}<small><strong>{{ row.flags|join:" · " }}</strong></small>{% endif %}</div>
-      <div>{{ row.cost|floatformat:2 }} ₽</div>
+      <div><small>Расход</small>{{ row.cost|floatformat:2 }} ₽</div>
       {% if row.review %}
         <details class="review">
           <summary>Вычитка {{ row.review.date|date:"d.m.Y" }}{% if row.review.decision %} · {{ row.review.decision }}{% endif %}{% if row.review.questions %} · Есть вопросы{% elif row.review.edits %} · Исправлено{% endif %}</summary>
