@@ -1,12 +1,13 @@
 {% extends "base.html" %}{% block title %}Ticketland{% endblock %}{% block content %}
 <div class="row heading"><h1>Обновление афиши</h1><a href="/desk/shows/">Все показы →</a></div>
 <div class="stack">
-  {% if runs.0.kind == 'sync_error' %}<p role="alert" class="notice">Не удалось обновить расписание. Предыдущие данные сохранены. Повторите попытку. Подробности в журнале.</p>{% endif %}
+  {% if runs.0.kind == 'sync_error' %}<p role="alert" class="notice">Не удалось обновить расписание. Предыдущие данные сохранены. Проверьте время и причину сбоя в журнале.</p>{% endif %}
   <div class="grid workspace-grid">
     <section class="panel">
       <h2>Билеты Ticketland</h2>
       {% if checked %}<p>Последняя проверка · {{ checked|date:"j E Y, H:i" }} мск</p>{% endif %}
       {% if expired %}<p class="notice">Расписание требует обновления</p>{% else %}<p>Данные действуют до {{ expires|date:"j E Y, H:i" }} мск</p>{% endif %}
+      <p class="muted">На тестовом стенде остатки обновляются в 00:27, 06:27, 12:27 и 18:27 мск. Если плановая загрузка не удалась, сервер повторит её через 15 минут. Всего до трёх попыток.</p>
       <form id="sync" method="post">{% csrf_token %}<button>Обновить из Ticketland</button></form>
       <p class="muted" role="status">Обновление может занять несколько минут. Показы без свежего подтверждения билетов исключаются из новых предложений.</p>
     </section>

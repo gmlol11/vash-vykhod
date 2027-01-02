@@ -23,14 +23,15 @@
 
 ### Автообновление Ticketland
 
-- На тестовом сервере за остатки отвечает `vvstage-ticketland.timer`. Четыре запуска в сутки приходятся на 00:00, 06:00, 12:00 и 18:00 по Москве. После простоя сервер наверстает пропущенный запуск. Выгрузка работает без посетителей.
+- На тестовом сервере за остатки отвечает `vvstage-ticketland.timer`. Четыре запуска в сутки приходятся на 00:27, 06:27, 12:27 и 18:27 по Москве. После простоя сервер наверстает пропущенный запуск. Выгрузка работает без посетителей.
 - При первой установке или изменении файлов таймера выполнить от администратора из корня установленного релиза. При следующем запуске служба загружает код из `app/current`.
 
 ```sh
 sudo install -m 0644 deploy/vvstage-ticketland.service deploy/vvstage-ticketland.timer /etc/systemd/system/
 sudo systemd-analyze verify /etc/systemd/system/vvstage-ticketland.service /etc/systemd/system/vvstage-ticketland.timer
 sudo systemctl daemon-reload
-sudo systemctl enable --now vvstage-ticketland.timer
+sudo systemctl enable vvstage-ticketland.timer
+sudo systemctl restart vvstage-ticketland.timer
 systemctl list-timers vvstage-ticketland.timer
 ```
 
