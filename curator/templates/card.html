@@ -1,9 +1,22 @@
 {% extends "base.html" %}{% block title %}{{ p.title }}{% endblock %}{% block content %}
 {% include "return_link.html" %}<p class="over">{{ p.theatre }}{% if p.stage %}, {{ p.stage }}{% endif %} · {{ p.pk }}</p><h1>{{ p.title }}</h1>
-<div class="row"><span class="pill">{% if p.archived %}В архиве{% elif p.published.stage_preview %}Тестовая публикация{% elif p.published %}Опубликовано{% else %}В работе{% endif %}</span><span class="pill">Ticketland · {{ p.link.status }}</span>
-<a href="#shows" class="pill stock">{% if available %}Показов с билетами · {{ available }}{% elif not upcoming %}Нет будущих показов{% elif stale %}Пора обновить остатки{% else %}Нет подтверждённых мест{% endif %}</a>
-<span class="pill">{% if p.prep_display == "Опубликовано" %}Подготовка опубликована{% else %}Подготовка · {{ p.prep_display }}{% endif %}</span>
-</div>{% include "project_tabs.html" with tab="card" %}
+{% include "project_tabs.html" with tab="card" %}
+<section class="panel readiness" data-readiness id="readiness" aria-label="Готовность постановки">
+  <div class="row heading">
+    <h2>Готовность · {{ p.ready_count }} из 5</h2>
+    <span class="offer {% if not p.can_offer %}hold{% endif %}">{% if p.can_offer %}Доступно для подбора{% else %}Вне подбора{% endif %}</span>
+  </div>
+  <div class="checks">
+    {% for kind,label,task,done in p.checks %}
+      <a {% if task %}class="todo"{% endif %}
+        href="{% if kind == 'card' %}{% if p.archived %}/desk/catalog/?archive=1&amp;q={{ p.pk|urlencode }}{% else %}#card-form{% endif %}{% elif kind == 'link' %}#ticketland{% elif kind == 'stock' %}{% if p.stock_stale and request.may_sync %}/desk/sync/{% else %}#shows{% endif %}{% elif kind == 'marks' %}/desk/matrix/?pid={{ p.pk|urlencode }}&amp;back={{ back|urlencode }}{% elif not p.published.stage_preview and not p.archived and p.prep_display == "Нет текста" %}#category-publishing{% else %}/desk/prep/{{ p.pk }}/?back={{ back|urlencode }}{% endif %}"{% if task and task == p.next_check %} data-next{% endif %}>
+        <span>{{ label }} <span aria-hidden="true">{% if task %}→{% else %}✓{% endif %}</span></span>
+        <strong>{% if task and task == p.next_check %}Далее · {% endif %}{{ task|default:done }}</strong>
+      </a>
+    {% endfor %}
+  </div>
+  <small>{% if p.can_offer %}Есть доступные билеты для одного зрителя. Итог зависит от условий запроса.{% else %}Проверьте публикацию, возраст, связь с Ticketland и билеты.{% endif %} {% if p.stock_stale and not request.may_sync %}Попросите выпускающего обновить остатки.{% endif %}</small>
+</section>
 {% if error %}<p role="alert" class="notice" id="card-error">{{ error }}
 {% if conflict %}<a href="{{ request.get_full_path }}" target="_blank" rel="noopener">Открыть актуальную версию в новой вкладке</a>{% endif %}</p>{% endif %}
 <div class="grid workspace-grid"><form id="card-form" data-protect method="post" class="panel stack" {% if field %}data-invalid="{{ field }}"{% endif %}{% if error %} data-unsaved{% endif %}>{% csrf_token %}<input type="hidden" name="revision" value="{{ submitted.revision|default:p.revision }}"><h2>О постановке</h2>
@@ -43,17 +56,31 @@
 <fieldset class="traits"><legend>{{ label }}</legend>
 {% for code,name,selected in tags %}<label><input type="checkbox" name="{{ key }}" value="{{ code }}"{% if selected %} checked{% endif %}>{{ name }}</label>{% endfor %}
 </fieldset>{% endfor %}
+{% if not p.published.stage_preview and not p.archived %}
+<div id="category-publishing" class="notice">
+  {% if publisher %}
+    <label class="row"><input type="checkbox" name="category_prep"{% if submitted.category_prep %} checked{% endif %}>Подключить подготовку по категориям</label>
+    <p>Отметьте пункт и нажмите «Опубликовать карточку». В режиме тестового стенда подбор учитывает и предварительные оценки. Тексты и подсказки выпускаются отдельно в «Подготовке».</p>
+  {% else %}
+    Для работы с подсказками попросите выпускающего опубликовать карточку с отметкой «Подключить подготовку по категориям».
+  {% endif %}
+</div>
+{% endif %}
 <label>Причина изменения<input required name="reason" value="{{ submitted.reason }}"></label>
 <div class="row">{% if conflict %}<a href="{{ request.get_full_path }}">Загрузить новую версию</a>{% else %}<button class="light">Сохранить</button>{% if publisher %}<button name="action" value="publish">Опубликовать карточку</button>{% endif %}{% endif %}</div></form>
-<div class="stack"><section class="panel"><div class="over">Исходные данные</div><h2>{{ p.work.title }}</h2><p>{{ p.raw.durationSource|default:"Длительность не указана" }} · возраст {% if p.raw.ageSource == 0 %}0+{% else %}{{ p.raw.ageSource|default:"нет данных" }}{% endif %}{% if p.raw.sourceRow %} · строка {{ p.raw.sourceRow }}{% endif %}</p>
+<div class="stack"><section class="panel">{% if source_reviewed %}<p><b>Сверка с театром · {{ source_reviewed|date:"d.m.Y" }}</b><br>{{ p.details.note }}</p>
+<a href="{{ p.details.evidence }}" target="_blank" rel="noopener noreferrer">Открыть источник сверки ↗</a>
+{% elif p.raw.reviewNote %}<p class="notice"><strong>Проверить при сверке</strong><br>{{ p.raw.reviewNote }}</p>{% endif %}
+<details class="original-row"><summary>Исходные данные{% if p.raw.asOf %} · {{ p.raw.asOf|slice:":10" }}{% endif %}{% if source_reviewed %} и прежнее замечание{% endif %}</summary><h2>{{ p.work.title }}</h2><p>{{ p.raw.durationSource|default:"Длительность не указана" }} · возраст {% if p.raw.ageSource == 0 %}0+{% else %}{{ p.raw.ageSource|default:"нет данных" }}{% endif %}{% if p.raw.sourceRow %} · строка {{ p.raw.sourceRow }}{% endif %}</p>
 {% if p.raw.audienceSource or p.raw.packageSource %}<p>{{ p.raw.audienceSource|default:"" }} {{ p.raw.packageSource|default:"" }}</p>{% endif %}
-<h2>Ticketland</h2>
+{% if source_reviewed %}<p>Замечание при импорте · {{ p.raw.reviewNote }}</p>{% endif %}
+</details>
+<h2 id="ticketland">Ticketland</h2>
 <p>{{ p.link.data.ticketlandTitle|default:"Нет названия у продавца" }}{% if p.link.data.venue %} · {{ p.link.data.venue }}{% endif %}</p>
 <p>{% if p.link.data.organizer %}{{ p.link.data.organizer }} · {% else %}Маркировка · {% endif %}возраст {% if p.link.data.age == 0 %}0+{% else %}{{ p.link.data.age|default:"нет данных" }}{% endif %}</p>
 {% if p.link.event_id %}<p>Событие № {{ p.link.event_id }}{% if p.link.data.venueId %} · площадка № {{ p.link.data.venueId }}{% endif %}</p>
 {% elif seller %}<p class="muted">Есть только страница продавца. Без номера события в выгрузке билеты и даты не появятся в подборе.</p>{% endif %}
 {% if p.age_check %}<p>Сверка возраста · {{ p.age_check|lower }}</p>{% endif %}
-{% if p.raw.reviewNote %}<p>{{ p.raw.reviewNote }}</p>{% endif %}
 {% if seller %}<a href="{{ seller }}" target="_blank" rel="noopener noreferrer">Сверить у продавца ↗</a>{% endif %}
 {% if publisher and p.link.event_id or publisher and seller %}
   <form method="post" class="row">{% csrf_token %}

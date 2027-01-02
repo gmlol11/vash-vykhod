@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh Ticketland every six hours on staging
+
+[Timer]
+OnCalendar=*-*-* 03,09,15,21:00:00 UTC
+Persistent=true
+AccuracySec=30s
+Unit=vvstage-ticketland.service
+
+[Install]
+WantedBy=timers.target

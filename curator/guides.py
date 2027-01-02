@@ -142,6 +142,8 @@ def article_links(item, *, citations=False):
 
 
 def publish_guide(item, actor=None):
+    if item.guide.get("_review"):
+        raise ValueError("После изменения статьи проверьте и подтвердите подсказки.")
     # Caller holds the variant lock. This release path is for the protected preview only.
     p, code = item.production, item.category
     if p.archived or not p.published.get("stage_preview") or not p.published.get("title"):

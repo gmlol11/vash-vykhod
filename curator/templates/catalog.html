@@ -41,14 +41,17 @@
   <tr id="p-{{ p.pk }}">
     <td>
       <a href="/desk/catalog/{{ p.pk }}/?back={{ request.get_full_path|urlencode }}%23p-{{ p.pk }}"><strong>{{ p.title }}</strong></a>
-      <small>{{ p.theatre }} · {{ p.pk }}</small>
-      {% if p.archived %}<small>В архиве</small>{% elif p.published.stage_preview %}<small>Тестовая публикация</small>{% elif p.published %}<small>Опубликовано</small>{% endif %}
+      <small>{{ p.theatre }} · {{ p.pk }} · {% if p.archived %}Архив{% elif not p.published %}В работе{% elif p.published.stage_preview %}Тестовая публикация{% else %}Опубликовано{% endif %}</small>
+      <a class="status-link" data-readiness href="/desk/catalog/{{ p.pk }}/?back={{ request.get_full_path|urlencode }}%23p-{{ p.pk }}#readiness" aria-label="Готовность {{ p.title }} · {{ p.ready_count }} из 5 · {% if p.can_offer %}доступно для подбора{% else %}вне подбора{% endif %}">
+        <span class="offer {% if not p.can_offer %}hold{% endif %}">{% if p.can_offer %}В подборе{% else %}Вне подбора{% endif %} · {{ p.ready_count }}/5</span>
+      </a>
+      {% if p.next_check %}<small>{{ p.next_check }}</small>{% endif %}
     </td>
     <td data-field="Возраст">{% if p.age != None %}{{ p.age }}+{% else %}Нет данных{% endif %}</td>
-    <td data-field="Ticketland"><span class="pill">{{ p.link.status }}</span><small>Показов {{ p.upcoming }}</small></td>
+    <td data-field="Ticketland"><span class="pill">{{ p.link.status }}</span><small>Показов {{ p.upcoming }}</small>{% if p.stock_stale %}<small class="stock-alert">Есть устаревшие остатки</small>{% endif %}</td>
     <td data-field="Ближайший показ">{{ p.nearest|date:"d.m.Y H:i"|default:"Нет показов" }}
-      {% if p.nearest_price != p.price_from %}<small>{% if p.nearest_price != None %}От {{ p.nearest_price|floatformat:"-2g" }}&nbsp;₽ на эту дату{% else %}Цена не указана{% endif %}</small>{% endif %}</td>
-    <td data-field="Мин. цена">{% if p.price_from != None %}{{ p.price_from|floatformat:"-2g" }}&nbsp;₽{% else %}Нет данных{% endif %}</td>
+      {% if p.nearest_price != p.price_from %}<small>{% if p.nearest_price != None %}От {{ p.nearest_price|floatformat:"-2g" }}&nbsp;₽ на эту дату<br>{% if p.nearest_stale %}<span class="stock-alert">Цена устарела</span> · {% endif %}{{ p.nearest_checked|date:"d.m H:i" }} мск{% else %}Цена не указана{% endif %}</small>{% endif %}</td>
+    <td data-field="Мин. цена">{% if p.price_from != None %}{{ p.price_from|floatformat:"-2g" }}&nbsp;₽<small{% if p.price_stale %} class="stock-alert"{% endif %}>{% if p.price_stale %}Цена устарела{% else %}Проверено{% endif %} · {{ p.price_checked|date:"d.m H:i" }} мск</small>{% else %}Нет данных{% endif %}</td>
     <td data-field="Подготовка"><a href="/desk/prep/{{ p.pk }}/?back={{ request.get_full_path|urlencode }}%23p-{{ p.pk }}">{{ p.prep_display }}</a></td>
     <td>{% if p.published and not publisher %}
       <a class="button light" href="/desk/catalog/{{ p.pk }}/?back={{ request.get_full_path|urlencode }}%23p-{{ p.pk }}">Открыть</a>

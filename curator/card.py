@@ -11,11 +11,11 @@ from django.views.decorators.http import require_POST
 
 from .access import can, desk
 from .articles import FORMATS, is_ticketland_url, safe_url
-from .catalog import back, number, with_prep_status
+from .catalog import attach_readiness, back, number, with_prep_status
 from .catalog_import import instant, source_show
 from .models import Change, Production, Show, SourceLink
 from .profile import INTERESTS, MOTIVES
-from .ticketland import fresh, usable
+from .ticketland import fresh
 
 TRAITS = {"interests": ("Интересы", INTERESTS), "motives": ("Мотивы", MOTIVES)}
 
@@ -115,6 +115,8 @@ def edit_card(pid, patch, revision, actor):
         if p.age_check == "Расхождение":
             raise InvalidField("age", "Сверьте возраст с театром и подтвердите проверку")
         retained = {k: p.published[k] for k in ("poster", "stage_preview") if k in p.published}
+        if patch.get("category_prep") == "on":
+            retained["stage_preview"] = True
         p.published = retained | {k: getattr(p, k) for k in FIELDS[:4]}
         if review and review.get("note"):
             p.published["age_note"] = review["note"]
@@ -245,6 +247,11 @@ def card(request, pid):
     seller = link.data.get("url") if link else None
     values = {k: submitted.get(k, getattr(p, k)) for k in FIELDS[:4]}
     details = editable_details(p)
+    source_reviewed = None
+    if p.raw.get("reviewNote") and details.get("note") and safe_url(details.get("evidence", "")):
+        source_reviewed = p.changes.filter(
+            kind="card", after__details__note=details["note"], after__details__evidence=details["evidence"]
+        ).order_by("pk").values_list("at", flat=True).first()
     now = timezone.now()
     shows = list(p.shows.select_related("venue").order_by("start", "pk"))
     for show in shows:
@@ -252,6 +259,7 @@ def card(request, pid):
         show.stale = not fresh(show, now)
     shows.sort(key=lambda s: (s.past, not s.active, -s.start.timestamp() if s.past else s.start.timestamp()))
     upcoming = [s for s in shows if s.active and link and link.confirmed and not s.past]
+    attach_readiness([p], now)
     traits = []
     for key, (label, options) in TRAITS.items():
         chosen = trait_values(submitted, key, details)
@@ -265,6 +273,7 @@ def card(request, pid):
         dict(
             p=p,
             back=back(request),
+            source_reviewed=source_reviewed,
             official=review_url if safe_url(review_url) else "",
             seller=seller if is_ticketland_url(seller) else "",
             error=error,
@@ -273,8 +282,6 @@ def card(request, pid):
             publisher=can(request.user, "publish"),
             shows=shows,
             upcoming=len(upcoming),
-            available=sum(usable(s, now) for s in upcoming),
-            stale=any(s.stale for s in upcoming),
             history=list(card_history(p)),
             previous=p.changes.filter(kind__in=["card", "link"]).order_by("-pk").first(),
         ),

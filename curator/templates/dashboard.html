@@ -3,9 +3,9 @@
 {% block content %}
 <div class="row heading">
   <h1>Репертуар</h1>
-  {% if request.may_sync %}<a href="/desk/sync/">{% else %}<span class="over">{% endif %}Ticketland · {% if checked %}Проверка {{ checked|date:"j E, H:i" }} мск{% elif success %}Импорт {{ success.at|date:"j E, H:i" }} мск{% else %}Ожидается обновление{% endif %}{% if request.may_sync %} →</a>{% else %}</span>{% endif %}
+
 </div>
-{% if last.kind == 'sync_error' %}<p class="notice">Последнее обновление не удалось. Показаны данные предыдущей проверки.</p>{% endif %}
+{% include "feed_status.html" %}
 <div class="stack">
   <form class="row period" aria-label="Период показов">
     {% if request.GET.theatre %}<input type="hidden" name="theatre" value="{{ request.GET.theatre }}">{% endif %}

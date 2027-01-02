@@ -1,6 +1,7 @@
 const dialog=document.querySelector('#edit'), form=dialog.querySelector('form'), pending=new Map()
 const save=document.querySelector('#save'), msg=document.querySelector('#msg')
 let active
+const revert=document.querySelector('#revert')
 const undo=document.querySelector('#undo'), discard=document.querySelector('#discard')
 function validateDecision(){
   const yes=form.elements.status.value==='Да'
@@ -37,6 +38,7 @@ for(const button of document.querySelectorAll('.cell')){
     for(const k of ['artist','sole']) document.getElementById(k).hidden=d.code!=='star'
     document.getElementById('award').hidden=d.code!=='mask'
     discard.hidden=!pending.has(button)
+    revert.hidden=!!pending.size||!button.dataset.revert
     validateDecision()
     dialog.showModal()
   }
@@ -53,6 +55,7 @@ discard.onclick=()=>{pending.delete(active);updateCell()}
 document.querySelector('#cancel').onclick=()=>dialog.close()
 async function apply(data,label){
   if(!confirm(label))return
+  if(data.undo)document.querySelector('#undo-review').close()
   save.disabled=true
   if(undo)undo.disabled=true
   msg.textContent='Сохраняем изменения…'
@@ -71,6 +74,49 @@ async function apply(data,label){
     if(undo)undo.disabled=!!pending.size
   }
 }
-save.onclick=()=>apply({changes:[...pending.values()]},'Сохранить изменения?\n'+[...pending].map(([b,c])=>b.getAttribute('aria-label')+' → '+c.status+(c.publish?' · публикация':'')).join('\n'))
-if(undo)undo.onclick=()=>apply({undo:Number(undo.dataset.id)},'Отменить всю операцию № '+undo.dataset.id+' от '+undo.dataset.date+'?\nБудет восстановлено оценок · '+undo.dataset.count+'\nИзменения затронут и опубликованные решения из этой операции.')
+save.onclick=()=>apply({changes:[...pending.values()]},'Сохранить изменения?\n'+[...pending].map(([b,c])=>b.dataset.label+' · '+b.dataset.status+' → '+c.status+(c.publish?' · публикация':'')).join('\n'))
+if(undo){
+  const review=document.querySelector('#undo-review'), groups=review.querySelectorAll('form')
+  function choose(key){
+    for(const group of groups){
+      group.reset()
+      const inputs=group.querySelectorAll('input')
+      for(const field of inputs){
+        field.closest('label').hidden=!!key && field.value!==key
+        field.checked=field.value===key
+      }
+      group.hidden=!!key && !group.querySelector(':checked')
+      group.onchange()
+    }
+    review.showModal()
+    review.scrollTop=0
+  }
+  undo.onclick=()=>choose()
+  revert.onclick=()=>{dialog.close();choose(active.dataset.revert)}
+  document.querySelector('#undo-close').onclick=()=>review.close()
+  for(const group of groups){
+    group.onchange=()=>{
+      const count=group.querySelectorAll(':checked').length
+      const submit=group.querySelector('button')
+      submit.disabled=!count
+      submit.textContent=count?'Восстановить · '+count:'Восстановить выбранные'
+    }
+    group.onsubmit=event=>{
+      event.preventDefault()
+      const choices=[...group.querySelectorAll(':checked')]
+      if(!choices.length)return
+      const label=choices.map(field=>field.closest('label').innerText).join('\n\n')
+      apply({undo:Number(group.dataset.op),cells:choices.map(c=>c.value)},'Восстановить оценки · '+choices.length+'?\n\n'+label)
+    }
+  }
+}
 window.addEventListener('beforeunload',event=>{if(pending.size){event.preventDefault();event.returnValue=''}})
+
+const focusSelect=document.querySelector('.matrix-filters [name="focus"]')
+if(focusSelect && matchMedia('(max-width:767px)').matches){
+  const url=new URL(location.href)
+  if(!url.searchParams.has('focus') && !url.searchParams.get('mark') && !url.searchParams.get('view')){
+    url.searchParams.set('focus',focusSelect.options[1].value)
+    location.replace(url)
+  }
+}

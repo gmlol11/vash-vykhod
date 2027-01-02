@@ -31,8 +31,12 @@ class SyncReport:
     reason: str = ""
 
 
+def current_stock(checked, now):
+    return checked is not None and checked <= now <= checked + timedelta(hours=settings.FEED_TTL)
+
+
 def fresh(show, now):
-    return 0 <= (now - show.checked).total_seconds() <= settings.FEED_TTL * 3600
+    return current_stock(show.checked, now)
 
 
 def usable(show, now, seats=1):
@@ -207,6 +211,15 @@ def last_check():
     ).values_list("checked", flat=True).first()
 
 
+def feed_status(now=None):
+    now = now or timezone.now()
+    checked = last_check()
+    expires = checked + timedelta(hours=settings.FEED_TTL) if checked else None
+    last = Change.objects.filter(kind__in=["sync", "sync_error"]).only("kind", "at").last()
+    return dict(checked=checked, expires=expires, expired=not current_stock(checked, now),
+                failed_at=last.at if last and last.kind == "sync_error" else None)
+
+
 def refresh_if_due():
     if os.getenv("VV_REFRESH_ON_ACCESS") != "1":
         return
@@ -234,11 +247,9 @@ def sync_view(request):
         elif report.reason == "Обновление уже идёт":
             messages.info(request, report.reason)
         return redirect("/desk/sync/")
-    checked = last_check()
-    expires = checked + timedelta(hours=settings.FEED_TTL) if checked else None
     return render(
         request,
         "sync.html",
         {"runs": Change.objects.filter(kind__startswith="sync").order_by("-pk")[:20],
-         "checked": checked, "expires": expires, "expired": not expires or expires < timezone.now()},
+         **feed_status()},
     )

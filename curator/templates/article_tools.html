@@ -1,4 +1,11 @@
 <section class="panel article-tools" id="article-tools" aria-labelledby="create-article">
+  {% if not p.published.stage_preview and not p.archived %}
+    <aside class="notice">
+      <strong>{% if p.published %}Подготовка по категориям не подключена.{% else %}Карточка ещё не опубликована.{% endif %}</strong>
+      <p>Статью можно сохранить вручную. Для выпуска подсказок {% if publisher %}откройте карточку, отметьте «Подключить подготовку по категориям» и опубликуйте её{% else %}попросите выпускающего подключить категории при публикации карточки{% endif %}.</p>
+      <a href="/desk/catalog/{{ p.pk }}/?back={{ request.get_full_path|urlencode }}#category-publishing">Открыть карточку →</a>
+    </aside>
+  {% endif %}
   <div class="row heading">
     <h2 id="create-article">Статья к спектаклю</h2>
     <a href="/desk/articles/">Все статьи и расходы</a>
@@ -26,7 +33,7 @@
         <button type="button" class="light" id="undo-shorten" hidden>Вернуть исходный текст</button>
         <span id="shorten-status" role="status"></span>
       </div>
-      <p>Изменения сохранятся только в этой категории. После изменения текста заполните подсказки заново. Предыдущая публикация останется доступной.</p>
+      <p>Изменения сохранятся только в этой категории. Подсказки сохранятся. После изменения текста сверьте их с новой статьёй. До публикации зрители увидят прежнюю версию.</p>
       <div id="variant-error" class="notice" role="alert" hidden></div>
       <div class="row"><button id="save-variant">Сохранить статью</button><button type="button" class="light" id="cancel-variant">Отмена</button></div>
     </form>
@@ -89,6 +96,7 @@
         <a id="guide-view" href="/visit/play/{{ p.pk }}/?category={{ selected_code|urlencode }}" target="_blank" rel="noopener"{% if not selected_article.published %} hidden{% endif %}>Как видит зритель ↗</a>
       </div>
       <p>Подсказки открываются до полной статьи. При генерации отправляем в OpenAI сохранённую статью и категорию. Факты и имена сверьте по <a href="#result-sources">источникам</a>.</p>
+      <p class="notice" role="status" id="guide-review" {% if not selected_article.review_required %}hidden{% endif %}>Мы сохранили подсказки от предыдущей редакции. Сверьте все четыре с новой статьёй, затем подтвердите их или сохраните правки.</p>
       <div class="guide-grid">
         {% for key, label, value in guide_fields %}
         <label>{{ label }}<textarea rows="4" maxlength="420" data-tip="{{ key }}" required>{{ value }}</textarea></label>

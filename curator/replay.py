@@ -16,7 +16,8 @@ from .eligibility import Snapshot, make_snapshot
 from .metrics import LABELS
 from .models import RuleVersion, Run
 from .profile import INTERESTS, MOTIVES, Profile, normalize_profile
-from .ranking import current_rules, recommend, record_run
+from .ranking import current_rules, expired_feed, recommend, record_run
+from .ticketland import feed_status
 
 
 def replay(run_id, draft_rules=None):
@@ -79,6 +80,14 @@ def exclusions(run, query):
         (k, LABELS.get(k, k), n) for k, n in counts.most_common()]
 
 
+def check_now(request, profile, live):
+    snapshot = make_snapshot(timezone.now())
+    result = recommend(profile, snapshot, live)
+    run_id = record_run(result, profile, snapshot, live, True)
+    request.session["new_preview"] = run_id
+    return redirect(f"{request.path}?run={run_id}#result")
+
+
 @desk()
 def panel(request):
     live = current_rules()
@@ -86,7 +95,7 @@ def panel(request):
     run_id = f.get("run") if request.method == "POST" else request.GET.get("run")
     source = f if request.method == "POST" else request.GET
     context = dict(
-        live=live,
+        live=live, feed=feed_status(),
         weights=live.weights,
         values={**f.dict(), "motives": f.getlist("motives"), "interests": f.getlist("interests")},
         versions=RuleVersion.objects.exclude(pk=live.pk).order_by("-pk")[:20],
@@ -105,6 +114,10 @@ def panel(request):
         if f.get("action") in ("publish", "rollback"):
             if not can(request.user, "publish"):
                 raise PermissionDenied
+            if f["action"] == "publish" and (
+                not f.get("confirmed") or request.session.get("rules_compared") != [run_id, live.pk, weights]
+            ):
+                raise ValueError("Сравните выбранные веса с действующими перед публикацией.")
             if f["action"] == "rollback":
                 weights = get_object_or_404(RuleVersion, pk=int(f.get("version", ""))).weights
             with transaction.atomic():
@@ -117,11 +130,12 @@ def panel(request):
             return redirect(request.path)
         if run_id:
             run = get_object_or_404(Run.objects.select_related("rules"), pk=run_id)
+            if f.get("action") == "refresh":
+                return check_now(request, Profile(**run.profile), live)
             if not run.snapshot:
                 raise ValueError("Снимок удалён. Точный повтор недоступен.")
             original = recommend(Profile(**run.profile), Snapshot(**run.snapshot), run.rules)
         elif request.method == "POST":
-            now = timezone.now()
             payload = {
                 "seats": 2,
                 "budget_rub": 10000,
@@ -137,12 +151,7 @@ def panel(request):
             else:
                 payload = context["values"]
             profile = normalize_profile(payload)
-            snapshot = make_snapshot(now)
-            original = recommend(profile, snapshot, live)
-            run_id = record_run(original, profile, snapshot, live, True)
-            if f.get("action") == "preview":
-                return redirect(f"{request.path}?run={run_id}#result")
-            run = Run.objects.get(pk=run_id)
+            return check_now(request, profile, live)
         if run_id:
             if not f.get("profile"):
                 signals = run.profile.get("signals", [])
@@ -152,6 +161,13 @@ def panel(request):
                 Profile(**run.profile), Snapshot(**run.snapshot), RuleVersion(weights=weights)
             )
             rejected, causes = exclusions(run, request.GET)
+            if f.get("action") == "compare" and context["publisher"] and weights != live.weights:
+                active = original if run.rules_id == live.pk else recommend(
+                    Profile(**run.profile), Snapshot(**run.snapshot), live
+                )
+                context["current_titles"] = [item["title"] for item in active.public_items]
+                context["can_release"] = True
+                request.session["rules_compared"] = [str(run.pk), live.pk, weights]
             filters = dict(run=run.pk, **weights)
             history = urlencode(filters)
             filters.update({k: request.GET[k] for k in ("q", "cause") if request.GET.get(k)})
@@ -161,6 +177,8 @@ def panel(request):
                     and original.excluded == run.result["excluded"])
             context.update(
                 run=run,
+                just_checked=request.method == "GET" and request.session.pop("new_preview", None) == str(run.pk),
+                was_stale=expired_feed(Snapshot(**run.snapshot)),
                 summary=describe(run.profile),
                 rows=list(details(items, run.result["details"], run.rules.weights)),
                 trial=list(details(trial.public_items, trial.details, weights)),

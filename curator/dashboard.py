@@ -9,8 +9,8 @@ from django.utils import timezone
 from .access import can, desk
 from .catalog import filter_error, select_catalog, show_filter
 from .metrics import demand
-from .models import Assessment, Change, Show, Theatre
-from .ticketland import fresh, last_check
+from .models import Assessment, Show, Theatre
+from .ticketland import feed_status, fresh
 
 
 @dataclass
@@ -89,9 +89,6 @@ def dashboard(request):
         .annotate(n=Count("pk", distinct=True))
         .order_by("-n")
     )
-    runs = Change.objects.filter(kind__in=["import", "sync", "sync_error"]).order_by(
-        "-pk"
-    )
     return render(
         request,
         "dashboard.html",
@@ -102,9 +99,7 @@ def dashboard(request):
             error=filter_error(filters),
             marks=marks,
             theatres=theatres,
-            last=runs.first(),
-            success=runs.exclude(kind="sync_error").first(),
-            checked=last_check(),
+            feed=feed_status(now),
             params=urlencode(filters),
         ),
     )

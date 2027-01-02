@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block title %}Подбор{% endblock %}{% block content %}
 <h1>Рекомендации</h1>
+{% include "feed_status.html" %}
 {% if error %}<p id="result" class="notice" role="alert">{{ error }}</p>{% endif %}
 <div class="stack"><div class="grid"><form id="scenario" method="post" action="/desk/recommendations/#result" class="panel stack">{% csrf_token %}
 <h2>Контрольный профиль</h2>
@@ -37,13 +38,25 @@
 {% if run %}
 <section class="panel" id="result">
   <div class="over">Снимок {{ run.at|date:"d.m.Y H:i:s" }} мск · правила № {{ run.rules_id }} · {% if run.preview %}проверка куратора{% else %}запрос зрителя{% endif %}</div>
-  <h2>Результат подбора</h2>
+  {% if just_checked %}
+    <h2>Новый подбор по текущей афише</h2>
+  {% else %}
+    <div class="row snapshot-actions">
+      <h2>Сохранённый подбор · {{ run.at|date:"j E Y, H:i" }} мск</h2>
+      <form method="post" action="/desk/recommendations/">{% csrf_token %}
+        <input type="hidden" name="run" value="{{ run.pk }}">
+        <button name="action" value="refresh">Проверить на текущей афише</button>
+      </form>
+    </div>
+    <p>В этом снимке сохранены прежние цены и места. Новая проверка применит те же условия и даты к текущей афише по правилам № {{ live.pk }}. <a href="#scenario">Изменить условия</a></p>
+  {% endif %}
+  {% if was_stale %}<p role="status" class="notice">В момент запроса срок проверки билетов истёк. {% if feed.expired %}{% if request.may_sync %}<a href="/desk/sync/">Обновить остатки Ticketland →</a>{% else %}Попросите ответственного обновить афишу.{% endif %}{% else %}Остатки уже обновлены. Проверьте этот запрос заново.{% endif %}</p>{% endif %}
   <p>{% if summary %}{{ summary }} · {% endif %}зрителей {{ run.profile.seats }}{% if run.profile.budget_rub %} · {{ run.profile.budget_rub|floatformat:"-2g" }}&nbsp;₽ {% if run.profile.budget_unit == "party" %}на всех{% else %}на билет{% endif %}{% endif %}{% if run.profile.age != None %} · младшему {{ run.profile.age }} лет{% endif %}</p>
   <div class="row"><span>Постановок <b>{{ total }}</b></span><span>Показов в снимке <b>{{ shows }}</b></span><span>Подходящих показов <b>{{ eligible }}</b></span><span>Предложений <b>{{ rows|length }}</b></span><a href="#excluded">Исключено · {{ excluded }}</a></div>
   <p class="notice">
     {% if not same %}Расчёт по сохранённым правилам отличается от исходной выдачи.
     {% elif extra_fields or message_changed %}Постановки, порядок, даты, баллы и исключения совпали.
-    {% else %}Повтор совпал с исходной выдачей{% endif %}
+    {% elif just_checked %}Результат сохранён для сравнения{% else %}Повтор совпал с исходной выдачей{% endif %}
     {% if extra_fields %}В новой выдаче есть дополнительные поля. Ниже сохранённая версия.{% endif %}
     {% if message_changed %}Изменилось пояснение. Сейчас · {{ replay_message|default:"без пояснения" }}{% endif %}
     · <a href="#rules">Изменить веса для сравнения</a>
@@ -52,6 +65,22 @@
     {% include "replay_items.html" with heading="Исходный подбор" results=rows weights=run.rules.weights explanation=run.result.message %}
     {% if comparing %}{% include "replay_items.html" with heading=trial_title results=trial explanation=trial_message %}{% endif %}
   </div>
+  {% if can_release %}
+  <details class="rules-release">
+    <summary>Проверить изменения перед публикацией для всех зрителей</summary>
+    <p>Один снимок · {{ run.at|date:"d.m.Y H:i" }} мск. Веса по порядку — группа, мотив, интерес.</p>
+    <p><b>Действуют · {{ live.weights.group }} / {{ live.weights.motive }} / {{ live.weights.interest }}</b><br>{{ current_titles|join:" · "|default:"Нет предложений" }}</p>
+    <p><b>После публикации · {{ weights.group }} / {{ weights.motive }} / {{ weights.interest }}</b><br>{% for r in trial %}{{ r.item.title }}{% if not forloop.last %} · {% endif %}{% empty %}Нет предложений{% endfor %}</p>
+    <form method="post" class="stack" action="/desk/recommendations/">
+      {% csrf_token %}
+      <input type="hidden" name="base" value="{{ live.pk }}">
+      <input type="hidden" name="run" value="{{ run.pk }}">
+      {% for key,value in weights.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+      <label class="row"><input type="checkbox" required name="confirmed">Изменить правила для всех зрителей стенда</label>
+      <button name="action" value="publish" data-confirm="Изменить веса подбора для всех зрителей стенда?">Опубликовать веса</button>
+    </form>
+  </details>
+  {% endif %}
 </section>
 <section class="panel" id="excluded">
   <h2>Причины исключения <span class="count">{{ rejected.paginator.count }}</span></h2>
@@ -72,6 +101,6 @@
 <section class="panel" id="recent-runs"><h2>Последние запросы</h2>
   {% for r in runs %}<a class="bar" href="?run={{ r.pk }}#result">
     <span><b>{% if r.preview %}Проверка куратора{% else %}Зритель{% endif %} · {{ r.at|date:"d.m.Y H:i:s" }}</b>
-      <small>{{ r.summary|default:"Без предпочтений" }} · зрителей {{ r.profile.seats }} · правила № {{ r.rules_id }}</small></span><span>Повторить ↗</span>
+      <small>{{ r.summary|default:"Без предпочтений" }} · зрителей {{ r.profile.seats }} · правила № {{ r.rules_id }}</small></span><span>Открыть снимок ↗</span>
   </a>{% empty %}<p>Пока нет запросов. Начните с контрольного профиля.</p>{% endfor %}
 </section></div>{% endblock %}

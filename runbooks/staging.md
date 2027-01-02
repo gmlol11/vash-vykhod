@@ -21,8 +21,55 @@
 - Для отмены изменения кода отправить в ту же ветку коммит с отменой и проверить новую выкладку. Изменения системных файлов в `deploy/` устанавливает администратор отдельно.
 - Таймер `vvstage-backup.timer` запускает `pg_dump` в 01:15 UTC. Копии в `/var/backups/vvstage/` хранятся на том же сервере 14 дней. Для проверки запустить `systemctl start vvstage-backup.service`, восстановить свежий дамп через `pg_restore --exit-on-error --no-owner --no-acl` в новую пустую БД от имени владельца. Сверить постановки, оценки, показы и опубликованные материалы.
 
+### Автообновление Ticketland
+
+- На тестовом сервере за остатки отвечает `vvstage-ticketland.timer`. Четыре запуска в сутки приходятся на 00:00, 06:00, 12:00 и 18:00 по Москве. После простоя сервер наверстает пропущенный запуск. Выгрузка работает без посетителей.
+- При первой установке или изменении файлов таймера выполнить от администратора из корня установленного релиза. При следующем запуске служба загружает код из `app/current`.
+
+```sh
+sudo install -m 0644 deploy/vvstage-ticketland.service deploy/vvstage-ticketland.timer /etc/systemd/system/
+sudo systemd-analyze verify /etc/systemd/system/vvstage-ticketland.service /etc/systemd/system/vvstage-ticketland.timer
+sudo systemctl daemon-reload
+sudo systemctl enable --now vvstage-ticketland.timer
+systemctl list-timers vvstage-ticketland.timer
+```
+
+- Обновление запускает `manage.py sync_ticketland` от пользователя `vvstage`. Ошибка приводит к повтору через 15 минут. Лимит составляет три запуска за три часа. Срок одного запуска ограничен 45 минутами. Для проверки служат `systemctl status vvstage-ticketland.service` и `journalctl -u vvstage-ticketland.service -n 40`.
+- При сбое загрузки в «Обзоре» и «Подборе» появляются предупреждение и срок действия прежних остатков. При ошибке запуска самой службы или остановке сервера смотрите системный журнал. Подробности загрузок и ручное обновление доступны выпускающему через «Ticketland». Проверяйте время последнего успешного обновления, число показов и новый запрос в «Подборе». Открытие снимка повторяет старый результат.
+- После 24 часов неподтверждённые места перестают попадать в предложения. Проверка отражает состояние партнёрской выгрузки на момент загрузки. Наличие мест непосредственно при покупке подтверждает продавец.
+
 ### Срок действия расписания
 
 - VV_REFRESH_ON_ACCESS=1 включает фоновую проверку при открытии афиши или запроса рекомендаций после половины срока VV_FEED_TTL_HOURS. По умолчанию это 12 часов. Без обращений фоновая работа не запускается.
 - При недоступности поставщика остаются предыдущие данные. После 24 часов зритель может просматривать карточки без выбора просроченных сеансов. Следующая попытка по обращению возможна через 15 минут. Ручная проверка в /desk/sync/ доступна сразу.
 - После обновления сверить журнал, число опубликованных карточек и число карточек с активными датами. Защита загрузки и записи через блокировки PostgreSQL.
+
+### Сверка готовности с подбором
+
+- Выполнить при настроенной базе и действующей версии правил. Сверка не записывает запрос зрителя. Она сравнивает доступность каждой постановки со списком всех подходящих показов на одно место. Число предложений ограничено четырьмя.
+
+```sh
+.venv/bin/python manage.py shell -v 0 <<'PY'
+from django.utils import timezone
+from curator.catalog import attach_readiness, with_prep_status
+from curator.eligibility import eligible, make_snapshot
+from curator.profile import normalize_profile
+from curator.ranking import recommend
+from curator.ticketland import feed_status
+from curator.models import Production, RuleVersion
+
+now = timezone.now()
+profile = normalize_profile({})
+snapshot = make_snapshot(now)
+available = eligible(profile, snapshot).matches
+rows = list(with_prep_status(Production.objects.select_related("link")))
+attach_readiness(rows, now)
+offered = {p.pk for p in rows if p.can_offer}
+assert offered == {s["pid"] for s in available}
+assert all(len(p.checks) == 5 and (p.ready_count == 5) == (not p.next_check) for p in rows)
+assert not feed_status(now)["expired"], "Просрочены остатки Ticketland"
+items = recommend(profile, snapshot, RuleVersion.objects.last()).public_items
+assert items and all(item["pid"] in offered for item in items)
+print("Карточки, доступны, показы, предложения", len(rows), len(offered), len(available), len(items))
+PY
+```

@@ -50,7 +50,9 @@ def find_sources(pid, query):
 def variant_data(item):
     info = item.block["article"]
     return dict(label=FORMATS[item.category].label, saved=True, candidate=item.basis == "candidate",
-                guide=item.guide, stamp=item.updated.isoformat(), published=item.visible, live=item.current,
+                guide={k: item.guide[k] for k in FIELDS if k in item.guide},
+                review_required=bool(item.guide.get("_review")), stamp=item.updated.isoformat(),
+                published=item.visible, live=item.current,
                 text=item.block["text"], meta=article_token(item.production_id, info),
                 source=item.block.get("source"), citations=article_links(item, citations=True))
 
@@ -66,7 +68,10 @@ def store_article(p, block, actor, *, standalone=False):
     if created or block != variant.block:
         if not created and block["text"] != variant.block["text"]:
             meta["citations"] = []
-            variant.guide = {}
+            # Keep all four tips, including unpublished edits, through subsequent text revisions.
+            tips = variant.guide or variant.published.get("guide")
+            if tips:
+                variant.guide = {**tips, "_review": True}
         variant.revision = meta["revision"] = previous + 1
         if standalone:
             Change.objects.create(production=p, actor=actor, kind="article",

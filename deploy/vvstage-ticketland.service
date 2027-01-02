@@ -1,0 +1,28 @@
+[Unit]
+Description=Refresh Ticketland inventory for Vash Vykhod staging
+After=network-online.target postgresql.service
+Wants=network-online.target
+StartLimitIntervalSec=3h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=vvstage
+Group=vvstage
+WorkingDirectory=/srv/vvstage/app/current
+EnvironmentFile=/etc/vvstage/app.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/srv/vvstage/app/current/.venv/bin/python manage.py sync_ticketland
+TimeoutStartSec=45min
+Restart=on-failure
+RestartSec=15min
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes

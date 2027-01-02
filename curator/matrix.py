@@ -101,26 +101,35 @@ def apply_assessments(changes, actor):
 
 
 @transaction.atomic
-def undo_batch(op, actor, pid=None):
+def undo_batch(op, actor, pid=None, *, cells=None):
     if not can(actor, "edit"):
         raise PermissionDenied
+    if type(op) is not int or not 0 < op < 2**63:
+        raise ValueError("Проверьте номер операции")
     record = Change.objects.get(pk=op, kind="matrix", actor=actor)
-    if pid and not single_title(record, pid):
-        raise ValueError("Операция затрагивает другие постановки. Откройте общую матрицу.")
+    if cells is None and len(record.after) == 1:
+        cells = list(record.after)
+    if (not isinstance(cells, list) or not 1 <= len(cells) <= 300
+            or not all(isinstance(k, str) and k in record.after for k in cells)
+            or len(set(cells)) != len(cells)):
+        raise ValueError("Выберите конкретные оценки для отмены")
+    expected = {key: record.after[key] for key in cells}
     pids = set(
-        Assessment.objects.filter(pk__in=record.after).values_list(
+        Assessment.objects.filter(pk__in=expected).values_list(
             "production_id", flat=True
         )
     )
+    if pid and pids != {pid}:
+        raise ValueError("Выберите оценки только этой постановки")
     all_rows = {
         (a.production_id, a.criterion_id): a
         for a in Assessment.objects.select_for_update()
         .filter(production_id__in=pids)
         .order_by("pk")
     }
-    rows = [a for a in all_rows.values() if str(a.pk) in record.after]
+    rows = [a for a in all_rows.values() if str(a.pk) in expected]
     old = {str(a.pk): values(a) for a in rows}
-    if old != record.after:
+    if old != expected:
         raise Conflict
     for a in rows:
         prev = record.before[str(a.pk)]
@@ -154,8 +163,31 @@ def published_codes(pid, show):
     }
 
 
-def single_title(change, pid):
-    return Assessment.objects.filter(pk__in=change.after, production_id=pid).count() == len(change.after)
+def undo_options(page, actor):
+    """Offer only my edits that are still current on the visible page."""
+    cells = {str(a.pk): (p, a) for p in page for _, a in p.cells if a.revision}
+    if not cells or not can(actor, "edit"):
+        return []
+    publisher = can(actor, "publish")
+    edits = Change.objects.filter(
+        kind="matrix", actor=actor, after__has_any_keys=list(cells)
+    ).order_by("-pk").only("pk", "at", "before", "after")
+    options = []
+    for edit in edits.iterator():
+        for key in cells.keys() & edit.after.keys():
+            p, a = cells[key]
+            if values(a) != edit.after[key]:
+                continue
+            prev = edit.before[key]
+            public = a.published != prev["published"]
+            if public and not publisher:
+                continue
+            a.undo_id = edit.pk
+            options.append(dict(
+                edit=edit, p=p, a=a, previous=prev["decision"], public=public,
+                published=prev["published"].get("status", "нет решения"),
+            ))
+    return sorted(options, key=lambda x: (-x["edit"].pk, x["p"].pk, x["a"].pk))
 
 
 @desk()
@@ -169,11 +201,11 @@ def matrix(request):
             if pid and "changes" in body and any(c["pid"] != pid for c in body["changes"]):
                 raise ValueError("В карточке можно изменить только одну постановку.")
             op = (
-                undo_batch(body["undo"], request.user, pid)
+                undo_batch(body["undo"], request.user, pid, cells=body.get("cells"))
                 if "undo" in body
                 else apply_assessments(body["changes"], request.user)
             )
-            messages.success(request, "Операция отменена." if "undo" in body else
+            messages.success(request, "Выбранные оценки восстановлены." if "undo" in body else
                              f"Сохранено оценок · {len(body['changes'])}")
             return JsonResponse({"operation": op})
         except Conflict:
@@ -223,11 +255,6 @@ def matrix(request):
         cells = {a.criterion_id: a for a in p.assessments.all()}
         p.cells = [(k, cells[k]) for k in ((focus,) if focus else CODES) if k in cells]
     params.pop("page", None)
-    last = Change.objects.filter(
-        actor=request.user, kind__in=["matrix", "undone"]
-    ).last()
-    if last and (last.kind != "matrix" or (pid and not single_title(last, pid))):
-        last = None
     return render(
         request,
         "matrix.html",
@@ -243,6 +270,6 @@ def matrix(request):
             error=filter_error(params),
             query=params.urlencode(),
             publisher=can(request.user, "publish"),
-            last=last,
+            undo_rows=undo_options(page, request.user),
         ),
     )

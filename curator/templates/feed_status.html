@@ -1,0 +1,9 @@
+<div class="feed-state row{% if feed.expired or feed.failed_at %} notice{% endif %}" {% if feed.expired or feed.failed_at %}role="alert"{% endif %}>
+  <div>
+    {% if feed.failed_at %}<strong>Сбой Ticketland · {{ feed.failed_at|date:"j E, H:i" }} мск. Предыдущие данные сохранены.</strong>{% endif %}
+    {% if feed.expired %}<strong>Нет свежих остатков Ticketland. Новые запросы не получат предложения из этой выгрузки.</strong>{% endif %}
+    {% if feed.checked %}<span>Билеты Ticketland · проверка {{ feed.checked|date:"j E, H:i" }} · {% if feed.expired %}срок истёк{% else %}действуют до{% endif %} {{ feed.expires|date:"j E, H:i" }} мск</span>{% endif %}
+  </div>
+  {% if request.may_sync %}<a href="/desk/sync/">{% if feed.expired or feed.failed_at %}Обновить остатки{% else %}Открыть Ticketland{% endif %} →</a>
+  {% elif feed.expired or feed.failed_at %}<span>Попросите сотрудника с доступом к Ticketland обновить афишу.</span>{% endif %}
+</div>

@@ -10,8 +10,8 @@
     <label>Интерес<input type="number" min="0" max="10" required name="interest" value="{{ weights.interest }}"></label>
   </div>
   <div class="row">
-    {% if run %}<button>Сравнить на этом запросе</button>{% else %}<small>Сначала проверьте профиль или повторите запрос, чтобы сравнить веса.</small>{% endif %}
-    {% if publisher %}<button name="action" value="publish" class="light" data-confirm="Изменить веса подбора для всех зрителей стенда?">Опубликовать веса</button>{% endif %}
+    {% if run %}<button name="action" value="compare">Сравнить на этом запросе</button>{% else %}<small>Сначала проверьте профиль или откройте снимок, чтобы сравнить веса.</small>{% endif %}
+    {% if publisher %}<small>Публикация для зрителей доступна только после сравнения новых весов. Результат сравнения появится ниже.</small>{% endif %}
   </div>
   {% if publisher and versions %}<details><summary>Предыдущие версии</summary>
     <label>Версия и веса<select name="version">{% for v in versions %}<option value="{{ v.pk }}">№ {{ v.pk }} · {{ v.created|date:"d.m.Y H:i" }} · {{ v.weights.group }} / {{ v.weights.motive }} / {{ v.weights.interest }}</option>{% endfor %}</select></label>

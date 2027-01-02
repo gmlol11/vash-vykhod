@@ -40,13 +40,16 @@
   function guideControls(){
     if(!guide||guide.hidden||!suggestion?.saved)return
     const blocked=pending||guide.hasAttribute("data-readonly")||suggestion.category!==picker.value
+    const review=suggestion.review_required
+    byId("guide-review").hidden=!review
+    guide.querySelector('[data-guide="save"]').textContent=review&&!dirty()?"Подтвердить подсказки":"Сохранить подсказки"
     for(const t of tips)t.readOnly=blocked
     for(const b of guide.querySelectorAll("button")){
-      b.disabled=blocked||(b.dataset.guide==="save"?!dirty():dirty())
+      b.disabled=blocked||(b.dataset.guide==="save"?!dirty()&&!review:dirty())
         ||b.hasAttribute("data-blocked")
-        ||(b.dataset.guide==="publish"&&(suggestion.live||!suggestion.guide.watch))
+        ||(b.dataset.guide==="publish"&&(suggestion.live||review||!suggestion.guide.watch))
     }
-    byId("guide-state").textContent=dirty()?"Есть несохранённые правки":suggestion.live?"Опубликовано":
+    byId("guide-state").textContent=dirty()?"Есть несохранённые правки":review?"Сверьте подсказки":suggestion.live?"Опубликовано":
       suggestion.published?"Есть неопубликованные изменения":"Черновик"
   }
   guide?.addEventListener("input",()=>{message.textContent="";selectFormat()})
@@ -329,7 +332,7 @@
         dialog.close()
         suggestion=null
         openVariant(code)
-        byId("result-cost").textContent="Статья сохранена. Общий черновик не изменился."
+        byId("result-cost").textContent=data.review_required?"Статья сохранена. Проверьте прежние подсказки выше.":"Статья сохранена. Общий черновик не изменился."
       }catch{
         failure.textContent="Не удалось подтвердить сохранение. Проверьте соединение и вход в кабинет. Ваш текст остался в форме."
         failure.hidden=false

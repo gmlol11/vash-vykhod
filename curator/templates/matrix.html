@@ -29,19 +29,42 @@
 {% endif %}
 {% if error %}<p role="alert" class="notice">{{ error }}</p>{% endif %}
 <div class="row matrix-tools">
+  {% if request.GET.pid and page %}<strong class="matrix-context">{{ page.0.title }}</strong>{% elif focus %}<strong class="matrix-context">{{ focus_label }}</strong>{% endif %}
   <span>{% if matching_cells != None %}Подходящих ячеек · <b>{{ matching_cells }}</b> · постановок · <b>{{ page.paginator.count }}</b>{% else %}Нажмите на оценку, чтобы её изменить.{% endif %}</span>
   <button id="save" disabled>Сохранить</button>
-  {% if last %}<button class="light" id="undo" data-id="{{ last.pk }}" data-count="{{ last.after|length }}" data-date="{{ last.at|date:'d.m.Y H:i' }}">Отменить операцию · {{ last.after|length }} оц.</button>{% endif %}
+  {% if undo_rows %}<button class="light" id="undo" type="button">Мои правки · {{ undo_rows|length }}</button>{% endif %}
 </div>
 <p role="status" id="msg">В рамке показаны проверенные оценки. «Н/д» означает, что данных нет. Изменения применятся после сохранения.</p>
 <div class="scroll matrix{% if request.GET.pid %} single{% elif focus %} focused{% endif %}" tabindex="0" role="region" aria-label="Оценки спектаклей"><table><thead>{% if focus %}<tr><th>Театр / постановка</th><th>{{ focus_label }}</th></tr>{% else %}<tr><th>Театр / постановка</th><th colspan="2">Тематика</th><th colspan="4">Кто пойдёт</th><th colspan="4">Ожидания</th></tr><tr><th>Стр. {{ page.number }}</th>{% for k,v in codes.items %}<th>{{ v }}</th>{% endfor %}</tr>{% endif %}</thead><tbody>
 {% for p in page %}<tr id="m-{{ p.pk }}"><td><a href="/desk/catalog/{{ p.pk }}/?back={{ request.get_full_path|urlencode }}%23m-{{ p.pk }}">{{ p.title }}</a><br><small>{{ p.theatre }}</small></td>
 {% for k,a in p.cells %}<td>{% if request.GET.pid %}<div class="criterion-title">
 {% ifchanged a.criterion.group %}<small>{{ a.criterion.group }}</small>{% endifchanged %}<b>{{ a.criterion.name }}</b>
-<small>{% if a.decision %}Проверено куратором{% else %}Предварительно{% endif %}</small></div>{% endif %}<button class="cell {% if a.decision %}reviewed{% endif %}" data-label="{{ p.title }} · {{ a.criterion.name }}" data-pid="{{ p.pk }}" data-code="{{ k }}" data-revision="{{ a.revision }}" data-status="{{ a.decision.status|default:a.proposed }}" data-reason="{% if a.decision %}{{ a.decision.reason }}{% else %}{{ a.reason }}{% endif %}" data-source="{% if a.decision %}{{ a.decision.source }}{% else %}{{ a.source }}{% endif %}" data-artist="{{ a.decision.artist }}" data-award="{{ a.decision.award }}" data-sole="{{ a.decision.sole }}" data-public="{{ a.published.status }}" title="{% if a.decision %}{{ a.decision.reason }}{% else %}{{ a.reason }}{% endif %}" aria-label="{{ p.title }} · {{ a.criterion.name }} · {{ a.decision.status|default:a.proposed }}">{{ a.decision.status|default:a.proposed }}</button>{% if request.GET.pid or focus %}<details class="criterion-note"><summary>Обоснование</summary><p>{% if a.decision %}{{ a.decision.reason|default:"Пока нет обоснования" }}{% else %}{{ a.reason|default:"Пока нет обоснования" }}{% endif %}</p></details>{% endif %}</td>{% endfor %}</tr>
+<small>{% if a.decision %}Проверено куратором{% else %}Предварительно{% endif %}</small></div>{% endif %}<button class="cell {% if a.decision %}reviewed{% endif %}" data-label="{{ p.title }} · {{ a.criterion.name }}" data-pid="{{ p.pk }}" data-code="{{ k }}"{% if a.undo_id %} data-revert="{{ a.pk }}"{% endif %} data-revision="{{ a.revision }}" data-status="{{ a.decision.status|default:a.proposed }}" data-reason="{% if a.decision %}{{ a.decision.reason }}{% else %}{{ a.reason }}{% endif %}" data-source="{% if a.decision %}{{ a.decision.source }}{% else %}{{ a.source }}{% endif %}" data-artist="{{ a.decision.artist }}" data-award="{{ a.decision.award }}" data-sole="{{ a.decision.sole }}" data-public="{{ a.published.status }}" title="{% if a.decision %}{{ a.decision.reason }}{% else %}{{ a.reason }}{% endif %}" aria-label="{{ p.title }} · {{ a.criterion.name }} · {{ a.decision.status|default:a.proposed }}">{{ a.decision.status|default:a.proposed }}</button>{% if request.GET.pid or focus %}<details class="criterion-note"><summary>Обоснование</summary><p>{% if a.decision %}{{ a.decision.reason|default:"Пока нет обоснования" }}{% else %}{{ a.reason|default:"Пока нет обоснования" }}{% endif %}</p></details>{% endif %}</td>{% endfor %}</tr>
 {% empty %}<tr><td class="empty" colspan="{% if focus %}2{% else %}11{% endif %}">Нет постановок для этих фильтров. <a href="/desk/matrix/">Открыть всю матрицу</a></td></tr>{% endfor %}</tbody></table></div>{% include "page_nav.html" %}
+{% if undo_rows %}
+<dialog id="undo-review" aria-labelledby="undo-title">
+  <div class="row"><h2 id="undo-title">Вернуть оценки</h2><button class="light" id="undo-close" type="button">Закрыть</button></div>
+  <p>Ваши сохранённые правки на этой странице. Отметьте оценки в одной операции. Остальные останутся как есть.</p>
+  {% regroup undo_rows by edit as groups %}
+  {% for group in groups %}
+  <form class="stack undo-group" data-op="{{ group.grouper.pk }}">
+    <strong>{{ group.grouper.at|date:"d.m.Y H:i" }} · № {{ group.grouper.pk }}</strong>
+    {% for row in group.list %}
+    <label class="undo-choice">
+      <input type="checkbox" name="cells" value="{{ row.a.pk }}" autocomplete="off">
+      <span><b>{{ row.p.title }} · {{ row.p.pk }} · {{ row.a.criterion.name }}</b>
+      <span>Сейчас {{ row.a.decision.status|default:row.a.proposed }} → станет {{ row.previous.status|default:row.a.proposed }}{% if not row.previous %} (предварительно){% endif %}</span>
+      {% if row.public %}<strong>Публикация изменится · {{ row.a.published.status|default:"нет решения" }} → {{ row.published }}</strong>{% endif %}
+      <small>Было в обосновании · {% if row.previous %}{{ row.previous.reason|default:"без пояснения" }}{% else %}{{ row.a.reason|default:"без пояснения" }}{% endif %}</small></span>
+    </label>
+    {% endfor %}
+    <button disabled>Восстановить выбранные</button>
+  </form>
+  {% endfor %}
+</dialog>
+{% endif %}
 <dialog id="edit" aria-labelledby="edit-title"><form class="stack">{% csrf_token %}<h2 id="edit-title"></h2><small id="live"></small><label>Решение<select name="status">{% for s in states %}<option>{{ s }}</option>{% endfor %}</select></label>
 <label>Основание или вопрос<textarea name="reason"></textarea></label><label>Источник<input name="source"></label>
 <label hidden id="artist">Исполнитель<input name="artist"></label><label hidden id="sole"><input type="checkbox" name="sole"> Единственный исполнитель</label><label hidden id="award"><input type="checkbox" name="award"> Основная награда за постановку целиком</label>
 {% if publisher %}<label><input type="checkbox" name="publish"> Опубликовать решение после сохранения</label>{% endif %}
-<div class="row"><button>Внести в список</button><button type="button" class="light" id="discard" hidden>Снять правку</button><button type="button" class="light" id="cancel">Отмена</button></div></form></dialog><script src="{% static 'matrix.js' %}"></script>{% endblock %}
+<div class="row"><button>Внести в список</button><button type="button" class="light" id="revert" hidden>Вернуть прошлую оценку</button><button type="button" class="light" id="discard" hidden>Снять правку</button><button type="button" class="light" id="cancel">Отмена</button></div></form></dialog><script src="{% static 'matrix.js' %}"></script>{% endblock %}

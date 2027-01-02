@@ -1,4 +1,5 @@
 import csv
+from collections import defaultdict
 from datetime import date, timedelta
 from uuid import uuid4
 from urllib.parse import urlencode
@@ -16,7 +17,9 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from .access import can, desk
+from .articles import FORMATS
 from .criteria import CODES
+from .ticketland import current_stock
 from .models import (
     ArticleVariant,
     Assessment,
@@ -91,6 +94,88 @@ def with_prep_status(qs):
         When(Exists(variants) & Q(prep_status="Нет текста"), then=Value("Черновик")),
         default=F("prep_status"),
     ))
+
+
+def attach_readiness(rows, now):
+    """One global status for each visible card, independent of the catalog's date filters."""
+    ids = [p.pk for p in rows]
+    shows = Show.objects.filter(show_filter({}, now), production_id__in=ids)
+    stock = {s["production_id"]: s for s in shows.values("production_id").annotate(
+        selling=Count("pk", filter=show_filter({"shows": "fresh"}, now) & Q(url__startswith="https://")),
+        stale=Count("pk", filter=show_filter({"shows": "stale"}, now)),
+    )}
+    approved, released, review = defaultdict(set), defaultdict(set), set()
+    for pid, code in Assessment.objects.filter(
+        production_id__in=ids, published__status="Да"
+    ).values_list("production_id", "criterion_id"):
+        approved[pid].add(code)
+    for pid, code, published, pending in ArticleVariant.objects.filter(production_id__in=ids).values_list(
+        "production_id", "category", ~Q(published={}), Q(guide__contains={"_review": True})
+    ):
+        if published:
+            released[pid].add(code)
+        if pending:
+            review.add(pid)
+
+    for p in rows:
+        pid = p.pk
+        link = getattr(p, "link", None)
+        linked = bool(link and link.confirmed)
+        data = stock.get(pid, {})
+        selling, stale = data.get("selling", 0), data.get("stale", 0)
+        conflict = p.age_check == "Расхождение"
+        p.can_offer = bool(p.published and not p.archived and not conflict and selling)
+        p.stock_stale = bool(stale)
+        # Missing metadata affects some profiles. A general search can still return this card.
+        if p.archived:
+            card = "В архиве"
+        elif conflict:
+            card = "Сверить возраст"
+        elif p.age is None:
+            card = "Заполнить возраст"
+        elif not p.minutes:
+            card = "Уточнить длительность"
+        elif not p.published:
+            card = "Опубликовать карточку"
+        elif any(p.published.get(k) != getattr(p, k) for k in ("title", "stage", "minutes", "age")):
+            card = "Сверить публикацию"
+        else:
+            card = ""
+
+        tickets = ""
+        if not linked:
+            tickets = "Нет связи"
+        elif not data:
+            tickets = "Нет будущих показов"
+        elif not selling:
+            tickets = "Обновить остатки" if stale else "Нет подтверждённых мест"
+
+        preview = p.published.get("stage_preview")
+        missing = (approved[pid] & FORMATS.keys()) - released[pid]
+        prep = ""
+        if pid in review:
+            prep = "Сверить подсказки"
+        elif not preview and p.prep_display == "Нет текста":
+            prep = "Подключить категории" if p.published else "Сначала опубликовать карточку"
+        elif p.prep_display != "Опубликовано":
+            prep = {"Нет текста": "Добавить подготовку", "На проверке": "Проверить подготовку"}.get(
+                p.prep_display, "Выпустить подготовку"
+            )
+        elif preview and missing:
+            prep = "Нет текста · " + CODES[sorted(missing)[0]]
+        p.checks = [
+            ("card", "Карточка", card, "Тестовая публикация" if p.published.get("stage_preview") else "Опубликовано"),
+            ("link", "Ticketland", "" if linked else "Сверить связь", link.status if linked else ""),
+            ("stock", "Билеты", tickets, f"Показов с билетами · {selling}"),
+            ("marks", "Критерии", "" if approved[pid] else "Проверить критерии", f"Одобрено · {len(approved[pid])}"),
+            ("prep", "Подготовка", prep, "Опубликовано"),
+        ]
+        p.ready_count = sum(not task for _, _, task, _ in p.checks)
+        tasks = {kind: task for kind, _, task, _ in p.checks}
+        if p.archived or conflict or p.age is None or not p.minutes:
+            p.next_check = card
+        else:
+            p.next_check = tasks["link"] or tickets or card or tasks["marks"] or prep
 
 
 def select_catalog(filters, now, *, summary=False):
@@ -171,13 +256,15 @@ def select_catalog(filters, now, *, summary=False):
     if summary:
         return qs.order_by().distinct()
     active = Q(shows__pk__in=dates.values("pk"))
+    own_dates = dates.filter(production_id=OuterRef("pk"))
+    nearest = own_dates.order_by("start", "pk")
     return (
         qs.annotate(
             upcoming=Count("shows", distinct=True, filter=active),
             nearest=Min("shows__start", filter=active),
-            nearest_price=Subquery(
-                dates.filter(production_id=OuterRef("pk")).order_by("start", "pk").values("low")[:1]
-            ),
+            nearest_price=Subquery(nearest.values("low")[:1]),
+            nearest_checked=Subquery(nearest.values("checked")[:1]),
+            price_checked=Subquery(own_dates.exclude(low=None).order_by("low", "-checked", "pk").values("checked")[:1]),
             price_from=Min("shows__low", filter=active),
         )
         .order_by(
@@ -198,7 +285,8 @@ def catalog(request, export=False):
             return mutate(request)
         except ValueError as exc:
             error = str(exc)
-    rows = select_catalog(request.GET, timezone.now())
+    now = timezone.now()
+    rows = select_catalog(request.GET, now)
     if export:
         response = HttpResponse(
             content_type="text/csv; charset=utf-8",
@@ -240,6 +328,10 @@ def catalog(request, export=False):
             )
         return response
     page = Paginator(rows, 30).get_page(request.GET.get("page"))
+    attach_readiness(page.object_list, now)
+    for p in page:
+        p.price_stale = not current_stock(p.price_checked, now)
+        p.nearest_stale = not current_stock(p.nearest_checked, now)
     params = request.GET.copy()
     params.pop("page", None)
     quick = params.copy()
